@@ -119,6 +119,8 @@ const isLedger = (message: SessionMessage, id: string): boolean =>
   id !== '' && message.role === 'user' && message.text.trimStart().startsWith(openOf(id))
 
 /** A prompt that quotes the list's own tag cannot close the list early. */
+/** Notices the system puts in front of a prompt: not the person's words. */
+const REMINDERS = /^(?:\s*<system-reminder>[\s\S]*?<\/system-reminder>)+/
 const TAGGED = new RegExp(`<(/?)\\s*(?=${TAG})`, 'gi')
 const quoted = (text: string): string => text.replace(TAGGED, '＜$1')
 
@@ -394,7 +396,8 @@ export const register: Register = on => {
     // the person's. One with nothing after it, and this mod's own, are not.
     const command = e.command
     const isBare = command !== undefined && (command.args.trim() === '' || command.name === 'prompts')
-    const text = command === undefined ? e.text.trim() : `/${command.name} ${command.args.trim()}`
+    const text =
+      command === undefined ? e.text.replace(REMINDERS, '').trim() : `/${command.name} ${command.args.trim()}`
     const isDropped = 'drop' in entered && entered.drop !== undefined
 
     if (!isTyped || e.isMeta || isBare || text === '' || isDropped) {

@@ -22,7 +22,7 @@ Recording runs on `prompt.submit`. The timestamp is taken when the prompt is sub
 Recorded:
 
 - Prompts typed by the user via the `composer`, `bridge`, or `sdk` origins.
-- Non-empty text prompts (leading and trailing whitespace is trimmed).
+- Non-empty text prompts (leading and trailing whitespace is trimmed; `<system-reminder>` blocks the system puts in front of a prompt are removed).
 - Slash commands that have non-empty arguments, stored as `/<name> <args>` (with trimmed arguments), except `/prompts`.
 
 Not recorded:
@@ -219,7 +219,7 @@ claude plugin validate <folder>
 
 Note: `claude plugin validate` prints a `TS2554` warning for `update(..., { lasts: 'transcript' })`; the shipped types allow that argument and loading is not affected.
 
-Run the test suite (21 tests in `tests/ledger.test.ts`):
+Run the test suite (22 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -243,7 +243,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     21 unit tests using claude-code/testing
+  ledger.test.ts     22 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

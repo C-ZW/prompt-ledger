@@ -22,7 +22,7 @@
 會記錄：
 
 - 來源為 `composer`、`bridge` 或 `sdk` 的使用者輸入提示。
-- 非空白的文字提示（前後空白會被移除）。
+- 非空白的文字提示（前後空白會被移除；系統加在提示開頭的 `<system-reminder>` 區塊也會被移除）。
 - 帶有非空白參數的斜線指令，會以 `/<name> <args>`（參數去除前後空白）的格式記錄，但 `/prompts` 除外。
 
 不會記錄：
@@ -219,7 +219,7 @@ claude plugin validate <folder>
 
 註：`claude plugin validate` 會針對 `update(..., { lasts: 'transcript' })` 印出 `TS2554` 警告；隨附型別允許該參數，不影響載入。
 
-執行測試（`tests/ledger.test.ts` 共 21 個測試）：
+執行測試（`tests/ledger.test.ts` 共 22 個測試）：
 
 ```bash
 claude plugin test <folder>
@@ -243,7 +243,7 @@ hooks/
 types/
   index.d.ts         Entry 型別與 claude-code 的 PluginState 擴充宣告
 tests/
-  ledger.test.ts     使用 claude-code/testing 撰寫的 21 個單元測試
+  ledger.test.ts     使用 claude-code/testing 撰寫的 22 個單元測試
 tsconfig.json        繼承首次載入時產生的 ./.claude-plugin/types/tsconfig.json
 .gitignore           忽略 .DS_Store、*.log 與 .claude-plugin/types/
 LICENSE              MIT 授權條款

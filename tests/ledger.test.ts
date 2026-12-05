@@ -386,3 +386,17 @@ test('the list tag in any case or spacing cannot close the list', async ($, on) 
   expect(ledger).toContain('前半 ＜/USER-PROMPT-LEDGER > 後半')
   expect(ledger.match(/<\/user-prompt-ledger/gi)?.length).toBe(1)
 })
+
+test('a system notice in front of a prompt is not recorded', async ($, on) => {
+  engine(on)
+  await $.prompt.submit({
+    ...TYPED,
+    text: '<system-reminder>\nmemory moved\n</system-reminder>\n\n\n拿掉',
+  })
+  await $.prompt.submit({ ...TYPED, text: '<system-reminder>only a notice</system-reminder>' })
+  const shown = await run($, '')
+
+  expect(JSON.stringify(shown)).toContain('1 prompt(s) recorded')
+  expect(JSON.stringify(shown)).toContain('拿掉')
+  expect(JSON.stringify(shown)).not.toContain('memory moved')
+})
