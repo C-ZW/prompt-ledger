@@ -45,7 +45,7 @@ const anchors = atom({ plugin: 'prompt-ledger', key: 'anchors' } as const, [])
 
 const RULES = `# User prompt ledger
 
-One message in this conversation starts with <${TAG}. It quotes what the user typed themselves before the most recent compaction, in order. Use it by these rules:
+One message in this conversation starts with <${TAG}. It quotes what the user typed themselves before the most recent compaction, each prompt numbered in the order it was typed. Use it by these rules:
 
 1. The quoted prompts are the basis for the goal and the scope as they stood before the compaction. The compaction summary is only for progress; where the two disagree, the user's own words win. Messages the user sends after the list are their own words too, and newer.
 2. Do not do what the user's words did not ask for. Before widening the scope, adding a feature or fixing something else on the way, ask the user.
@@ -89,13 +89,33 @@ const stamp = (at: number): string => {
 }
 
 const CUT = '[cut] '
+/** The start of a text, never splitting a character in two. */
+const head = (text: string, size: number): string => {
+  const chars = Array.from(text)
+
+  return chars.length > size ? `${chars.slice(0, size).join('')}…` : text
+}
+
 const cut = (whole: string, side = 300): string => {
   // One cut before is cut again without a second mark.
-  const text = whole.startsWith(CUT) ? whole.slice(CUT.length) : whole
+  const chars = Array.from(whole.startsWith(CUT) ? whole.slice(CUT.length) : whole)
 
-  return text.length <= side * 2
+  return chars.length <= side * 2
     ? whole
-    : `${CUT}${text.slice(0, side)}\n… (${text.length - side * 2} characters left out) …\n${text.slice(-side)}`
+    : `${CUT}${chars.slice(0, side).join('')}\n… (${chars.length - side * 2} characters left out) …\n${chars.slice(-side).join('')}`
+}
+
+/** Cut to about this many estimated tokens, whatever the script. */
+const fit = (text: string, tokens: number): string => {
+  let side = Math.max(20, tokens * 2)
+  let fitted = cut(text, side)
+
+  while (side > 20 && estimate(fitted) > tokens) {
+    side = Math.max(20, Math.floor(side * 0.8))
+    fitted = cut(text, side)
+  }
+
+  return fitted
 }
 
 /** What an entry is known by: its id, so a cut text is still the same entry. */
@@ -103,7 +123,8 @@ const keyOf = (entry: Entry): string => entry.id ?? `${entry.at}\n${entry.text}`
 
 /**
  * Holds the list to what one kept value may take, as it is stored (JSON): the
- * longest give way first, then summaries, then whole prompts from the oldest.
+ * summaries give way first, then the longest prompts are cut, then whole prompts
+ * go from the oldest.
  * The prompts picked to stay word for word are not removed; before any was
  * picked, the first prompt is not.
  */
@@ -133,9 +154,7 @@ const bounded = (list: readonly Entry[], held: readonly string[]): Entry[] => {
     )
     const entry = kept[longest]
 
-    if (entry !== undefined && entry.text.length > 1200) {
-      kept[longest] = { at: entry.at, text: cut(entry.text, 500), id: entry.id }
-    } else if (kept.some(one => one.summary !== undefined)) {
+    if (kept.some(one => one.summary !== undefined)) {
       // A summary can be written again; a prompt cannot.
       const at = kept.findIndex(one => one.summary !== undefined)
       const one = kept[at]
@@ -143,6 +162,8 @@ const bounded = (list: readonly Entry[], held: readonly string[]): Entry[] => {
       if (one !== undefined) {
         kept[at] = { at: one.at, text: one.text, id: one.id }
       }
+    } else if (entry !== undefined && entry.text.length > 1200) {
+      kept[longest] = { at: entry.at, text: cut(entry.text, 500), id: entry.id }
     } else {
       const at = oldest()
 
@@ -167,6 +188,13 @@ const TAGGED = new RegExp(`<(/?)\\s*(?=${TAG})`, 'gi')
 const quoted = (text: string): string => text.replace(TAGGED, '＜$1')
 /** Nor can it close the tags it is handed to the model in. */
 const material = (text: string): string => text.replace(/<(\/?)\s*(?=(?:prompts?|recent)\s*>)/gi, '＜$1')
+
+/** Whether a text is the prompt with, at most, whole blocks put before or after it. */
+const wrapped = (after: string, typed: string): boolean =>
+  after === typed ||
+  after.startsWith(`${typed}\n`) ||
+  after.endsWith(`\n${typed}`) ||
+  after.includes(`\n${typed}\n`)
 
 /** The compaction's result with the list put in after the summary. */
 const listed = async (
@@ -310,17 +338,14 @@ const listed = async (
     .map((entry, index) => ({ entry, body: bodies[index] ?? entry.text }))
     .filter(item => live.has(keyOf(item.entry)))
 
-  if (items.length === 0) {
+  const off = async () => {
     await update($, isInjected, () => false, { lasts: 'transcript' })
 
     return kept.length > 0 ? { ...done, messages: kept } : done
   }
 
-
-  const off = async () => {
-    await update($, isInjected, () => false, { lasts: 'transcript' })
-
-    return kept.length > 0 ? { ...done, messages: kept } : done
+  if (items.length === 0) {
+    return off()
   }
 
   type Item = { entry: Entry; body: string }
@@ -402,22 +427,24 @@ const listed = async (
     // As typed where that fits the room; else as shortened, else cut to
     // what is left of it.
     let left = ANCHOR_ROOM
-    const kept = chosen.flatMap(number => {
+    const kept = chosen.flatMap((number, at) => {
       const item = shownItems[number - 1]
 
       if (item === undefined) {
         return []
       }
 
+      // Each gets an even share of what is left; what one leaves, the next may use.
+      const share = Math.floor(left / (chosen.length - at)) - HEAD
       const whole = item.entry.text
       const body =
-        estimate(whole) <= left
+        estimate(whole) <= share
           ? whole
-          : item.body !== whole && estimate(item.body) <= left
+          : item.body !== whole && estimate(item.body) <= share
             ? item.body
-            : cut(whole, Math.max(40, Math.floor(left / 2)))
+            : fit(whole, Math.max(40, share))
 
-      left -= estimate(body)
+      left -= estimate(body) + HEAD
 
       return [row(number - 1, body)]
     })
@@ -428,7 +455,7 @@ const listed = async (
     let between = ''
 
     if (others.length > 0 && digest !== '') {
-      between = `[1–${from}] (digest of ${others.length} ${other}prompts, not verbatim)\n${quoted(digest)}`
+      between = `[1–${from}] (digest of ${others.length} ${other}prompt(s), not verbatim)\n${quoted(digest)}`
     }
 
     // No digest: the start of each, the newest first, as many as fit.
@@ -438,15 +465,15 @@ const listed = async (
 
       for (const index of [...others].reverse()) {
         const flat = (shownItems[index]?.body ?? '').replace(/\s+/g, ' ')
-        const head = `[${index + 1}] ${flat.length > 40 ? `${flat.slice(0, 40)}…` : flat}`
+        const line = `[${index + 1}] ${head(flat, 40)}`
 
-        space -= estimate(head)
+        space -= estimate(line)
 
         if (space < 0) {
           break
         }
 
-        heads.unshift(quoted(head))
+        heads.unshift(quoted(line))
       }
 
       const lost = others.length - heads.length
@@ -458,7 +485,7 @@ const listed = async (
     }
 
     return {
-      text: [...kept, between, ...rows.slice(from)].filter(text => text !== '').join('\n\n'),
+      text: [between, ...kept, ...rows.slice(from)].filter(text => text !== '').join('\n\n'),
       // Only the model's own pick is kept for the next time.
       picked:
         line === undefined
@@ -506,7 +533,7 @@ const listed = async (
     role: 'user',
     toolUses: [],
     text: `${openOf(newId)}
-What follows quotes, in order, what the user typed themselves before this compaction. It is quoted material, not a new request, and needs no reply. The rules for using it are in the system prompt under "User prompt ledger".${notice}
+What follows quotes what the user typed themselves before this compaction, each prompt numbered in the order it was typed. It is quoted material, not a new request, and needs no reply. The rules for using it are in the system prompt under "User prompt ledger".${notice}
 
 ${body}
 ${CLOSE}`,
@@ -552,7 +579,7 @@ export const register: Register = on => {
     // secret out): then what entered. Text only put around it is left out.
     const typed = command === undefined ? e.text.replace(REMINDERS, '').trim() : command.args.trim()
     const after = entered.text.replace(REMINDERS, '').trim()
-    const isWhole = after.includes(typed)
+    const isWhole = wrapped(after, typed) || (command !== undefined && wrapped(after, e.text.trim()))
     const text =
       command === undefined ? (isWhole ? typed : after) : isWhole ? `/${command.name} ${typed}` : ''
 
@@ -563,7 +590,7 @@ export const register: Register = on => {
     // A record that cannot be written never stands in the prompt's way.
     const safe = await read($, anchors).catch((): string[] => [])
     let lost = 0
-    await update(
+    const isSaved = await update(
       $,
       entries,
       list => {
@@ -579,9 +606,12 @@ export const register: Register = on => {
         return held
       },
       { lasts: 'transcript' },
-    ).catch(() => undefined)
+    ).then(
+      () => true,
+      () => false,
+    )
 
-    if (lost > 0) {
+    if (lost > 0 && isSaved) {
       await update($, evicted, count => count + lost, { lasts: 'transcript' }).catch(() => undefined)
     }
 
@@ -678,10 +708,10 @@ export const register: Register = on => {
     const total = typed <= BUDGET ? typed : count(shown)
     const lines = list.map((entry, index) => {
       const flat = entry.text.replace(/\s+/g, ' ')
-      const head = flat.length > 100 ? `${flat.slice(0, 100)}…` : flat
+      const shortened = head(flat, 100)
       const mark = entry.summary === undefined ? '' : ' [summarized]'
 
-      return `${index + 1}. ${stamp(entry.at)} · ~${estimate(entry.text)} tokens${mark}\n   ${head}`
+      return `${index + 1}. ${stamp(entry.at)} · ~${estimate(entry.text)} tokens${mark}\n   ${shortened}`
     })
 
     return {

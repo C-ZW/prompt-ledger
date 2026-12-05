@@ -237,7 +237,7 @@ test('many short prompts over budget: first and newest verbatim, middle one dige
   expect(asked.length).toBe(1)
   expect(ledger).toContain(' (verbatim)\n第 1 則：')
   expect(ledger).toContain(' (verbatim)\n第 120 則：')
-  expect(ledger).toContain('prompts, not verbatim)\n- 中段的指示')
+  expect(ledger).toContain('prompt(s), not verbatim)\n- 中段的指示')
   expect(ledger).not.toContain('第 2 則：')
   expect(ledger.length).toBeLessThan(4000)
 })
@@ -477,12 +477,15 @@ test('over budget, the older prompts the model picks stay word for word', async 
   expect(asked[0]).toContain('<recent>')
   expect(ledger).toContain(' (verbatim)\n第 5 則：')
   expect(ledger).toContain(' (verbatim)\n第 40 則：')
-  expect(ledger).toContain('other prompts, not verbatim)\n- 其餘的指示')
+  expect(ledger).toContain('other prompt(s), not verbatim)\n- 其餘的指示')
   expect(ledger).not.toContain('KEEP')
   // The first prompt was not picked: it is in the digest with the rest.
   expect(ledger).not.toContain('第 1 則：')
   expect(ledger).toContain(' (verbatim)\n第 120 則：')
   expect(ledger.length).toBeLessThan(4500)
+  // The digest first, then the picked prompts by number, then the newest.
+  expect(ledger.indexOf('- 其餘的指示')).toBeLessThan(ledger.indexOf('第 5 則：'))
+  expect(ledger.indexOf('第 40 則：')).toBeLessThan(ledger.indexOf('第 120 則：'))
 })
 
 test('a pick of none, and numbers that are no prompt, keep nothing word for word', async ($, on) => {
@@ -491,7 +494,7 @@ test('a pick of none, and numbers that are no prompt, keep nothing word for word
   const none = (await compact($)).messages?.[1]?.text ?? ''
 
   expect(none).not.toContain('第 1 則：')
-  expect(none).toContain('prompts, not verbatim)\n- 全部的指示')
+  expect(none).toContain('prompt(s), not verbatim)\n- 全部的指示')
 })
 
 test('numbers that are no older prompt are not kept', async ($, on) => {
@@ -550,12 +553,15 @@ test('picked prompts too long for their room are cut to fit it', async ($, on) =
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('prompt.compose', () => ({ sections: [] }))
   on('session.compact', () => ({ messages: [SUMMARY, KEPT] }))
-  // Summaries are not written; only the pick is answered.
-  on('model.complete', (_, e) =>
-    String(e.system).includes('KEEP')
+  const asked: string[] = []
+  // Each summary is longer than a share of the room, so the picked prompts are cut.
+  on('model.complete', (_, e) => {
+    asked.push(String(e.system))
+
+    return String(e.system).includes('KEEP')
       ? { value: { isAnswered: true, text: 'KEEP: 1, 2, 3\n- 其餘', usage: USAGE, model: 'haiku' } }
-      : { value: { isAnswered: false, reason: 'empty-reply', usage: USAGE } },
-  )
+      : { value: { isAnswered: true, text: '摘要'.repeat(140), usage: USAGE, model: 'haiku' } }
+  })
 
   for (let n = 1; n <= 3; n += 1) {
     await $.prompt.submit({ ...TYPED, text: `目標 ${n}：${'很長的規格說明'.repeat(300)}` })
@@ -564,7 +570,34 @@ test('picked prompts too long for their room are cut to fit it', async ($, on) =
   await many($, 120)
   const ledger = (await compact($)).messages?.[1]?.text ?? ''
 
-  expect(ledger).toContain('目標 1：')
-  expect(ledger).toContain(' (cut, not the full text)')
-  expect(ledger.length).toBeLessThan(5000)
+  expect(asked.some(one => one.includes('KEEP'))).toBe(true)
+
+  for (const n of [1, 2, 3]) {
+    expect(ledger).toContain(`(cut, not the full text)\n[cut] 目標 ${n}：`)
+  }
+
+  // The three picked prompts stay inside their room, headings included.
+  const picked = ledger.split('\n\n').filter(part => part.includes('[cut] 目標'))
+  const tokens = (text: string) => {
+    const wide = text.match(/[\u3000-\u9fff]/g)?.length ?? 0
+
+    return wide + Math.ceil(([...text].length - wide) / 4)
+  }
+  const size = picked.reduce((sum, part) => sum + tokens(part), 0)
+  expect(size).toBeLessThanOrEqual(520)
+})
+
+test('text a hook puts around a prompt is not recorded; a hook that changes it is', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('command.register', () => ({ value: { command: 'prompts' } }))
+  on('prompt.submit', (_, e) => ({
+    text: e.text.startsWith('改') ? `不要${e.text}` : `${e.text}\n\n(context from a hook)`,
+  }))
+  await $.prompt.submit({ ...TYPED, text: '只修登入頁' })
+  await $.prompt.submit({ ...TYPED, text: '改兩個檔案' })
+  const shown = (await run($, '')).text ?? ''
+
+  expect(shown).toContain('只修登入頁')
+  expect(shown).not.toContain('context from a hook')
+  expect(shown).toContain('不要改兩個檔案')
 })
