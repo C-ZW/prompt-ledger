@@ -107,6 +107,8 @@ The mod registers one slash command on `session.start`. Its output is display-on
 claude --version
 ```
 
+- Access to the `haiku` model on the account Claude Code runs under. It is used only when the list is over budget; without it the mod still works and falls back to cutting long prompts.
+
 ## Installation
 
 ### In a Claude Code terminal session
@@ -152,6 +154,14 @@ Inside a Claude Code session, send any normal prompt, then run:
 ```
 
 You should see `1 prompt(s) recorded in this session` followed by the timestamp, estimated token count, and preview of what you typed.
+
+To see the list put back, compact the session:
+
+```
+/compact
+```
+
+Then ask Claude "can you see the user prompt ledger?". It should find a message that starts with `<user-prompt-ledger` and quotes your earlier prompts, each labelled `(verbatim)`.
 
 ## Troubleshooting
 

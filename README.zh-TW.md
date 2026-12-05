@@ -107,6 +107,8 @@
 claude --version
 ```
 
+- 執行 Claude Code 的帳號要能使用 `haiku` 模型。只有清單超過預算時才會用到；不能用時模組仍可運作，改以截斷長提示作為後備。
+
 ## 安裝方式
 
 ### 在終端機的 Claude Code 工作階段中安裝
@@ -152,6 +154,14 @@ claude plugin list
 ```
 
 畫面應會顯示 `1 prompt(s) recorded in this session`，以及剛才那則提示的時間、估算 token 數與內容預覽。
+
+要確認清單有被放回，先壓縮這個工作階段：
+
+```
+/compact
+```
+
+然後問 Claude「你看得到 user prompt ledger 嗎」。它應該會找到一則以 `<user-prompt-ledger` 開頭的訊息，裡面逐則引用你先前的提示，每則標示 `(verbatim)`。
 
 ## 疑難排解
 
