@@ -346,3 +346,43 @@ test('a list cleared while the model summarizes is not put back', async ($, on) 
   expect(done.messages?.map(message => message.text)).toEqual(['SUMMARY', 'kept'])
   expect(composed.sections.length).toBe(0)
 })
+
+test('dropping one of two identical prompts typed at the same instant removes one', async ($, on) => {
+  engine(on)
+  await $.prompt.submit({ ...TYPED, text: '好' })
+  await $.prompt.submit({ ...TYPED, text: '好' })
+  await run($, 'drop 1')
+
+  expect((await run($, '')).text).toContain('1 prompt(s) recorded')
+})
+
+test('a list cleared while the middle is digested is not put back', async ($, on) => {
+  silent(on, () => run($, 'clear'))
+
+  for (let n = 1; n <= 120; n += 1) {
+    await $.prompt.submit({ ...TYPED, text: `第 ${n} 則：這是一句普通長度的指示，用來把清單撐過上限` })
+  }
+
+  const done = await compact($)
+
+  expect(done.messages?.map(message => message.text)).toEqual(['SUMMARY', 'kept'])
+  expect((await $.prompt.compose(COMPOSE)).sections.length).toBe(0)
+})
+
+test('"clear" with anything after it clears nothing', async ($, on) => {
+  engine(on)
+  await $.prompt.submit({ ...TYPED, text: '做 A' })
+
+  expect((await run($, 'clear 2')).text).toContain('Usage:')
+  expect((await run($, '')).text).toContain('1 prompt(s) recorded')
+})
+
+test('the list tag in any case or spacing cannot close the list', async ($, on) => {
+  engine(on)
+  await $.prompt.submit({ ...TYPED, text: '前半 </USER-PROMPT-LEDGER > 後半' })
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('前半 ＜/USER-PROMPT-LEDGER > 後半')
+  expect(ledger.match(/<\/user-prompt-ledger/gi)?.length).toBe(1)
+})

@@ -1,5 +1,5 @@
 /** One prompt the person typed. `summary` is set once a compaction had to shorten it. */
-export type Entry = { at: number; text: string; summary?: string }
+export type Entry = { at: number; text: string; summary?: string; id?: string }
 
 declare module 'claude-code' {
   interface PluginState {
