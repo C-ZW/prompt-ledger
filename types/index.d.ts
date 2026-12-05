@@ -8,6 +8,7 @@ declare module 'claude-code' {
       isInjected: boolean
       mark: string
       evicted: number
+      anchors: string[]
     }
   }
 }

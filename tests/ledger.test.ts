@@ -319,7 +319,7 @@ test('with no digest, the middle keeps the start of each prompt, newest first', 
 
   expect(ledger).toContain(' (verbatim)\n第 1 則：')
   expect(ledger).toContain(' (verbatim)\n第 120 則：')
-  expect(ledger).toContain('no digest: only the start of each prompt, not the full text; ')
+  expect(ledger).toContain('no digest: only the start of each other prompt, not the full text; ')
   expect(ledger).not.toContain('第 2 則：')
   expect(ledger.length).toBeLessThan(4500)
 })
@@ -459,4 +459,112 @@ test('one compaction summarizes five prompts at most', async ($, on) => {
   await compact($)
 
   expect(asked.filter(one => one.startsWith('<prompt>')).length).toBe(5)
+})
+
+const many = async ($: Engine, count: number) => {
+  for (let n = 1; n <= count; n += 1) {
+    await $.prompt.submit({ ...TYPED, text: `第 ${n} 則：這是一句普通長度的指示，用來把清單撐過上限` })
+  }
+}
+
+test('over budget, the older prompts the model picks stay word for word', async ($, on) => {
+  const { asked } = engine(on, 'KEEP: 5, 40\n- 其餘的指示')
+  await many($, 120)
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('<recent>')
+  expect(ledger).toContain(' (verbatim)\n第 5 則：')
+  expect(ledger).toContain(' (verbatim)\n第 40 則：')
+  expect(ledger).toContain('other prompts, not verbatim)\n- 其餘的指示')
+  expect(ledger).not.toContain('KEEP')
+  // The first prompt was not picked: it is in the digest with the rest.
+  expect(ledger).not.toContain('第 1 則：')
+  expect(ledger).toContain(' (verbatim)\n第 120 則：')
+  expect(ledger.length).toBeLessThan(4500)
+})
+
+test('a pick of none, and numbers that are no prompt, keep nothing word for word', async ($, on) => {
+  engine(on, 'KEEP: none\n- 全部的指示')
+  await many($, 120)
+  const none = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(none).not.toContain('第 1 則：')
+  expect(none).toContain('prompts, not verbatim)\n- 全部的指示')
+})
+
+test('numbers that are no older prompt are not kept', async ($, on) => {
+  engine(on, 'KEEP: 0, 999, 120, 7, 8, 9, 10\n- 其餘')
+  await many($, 120)
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain(' (verbatim)\n第 7 則：')
+  expect(ledger).toContain(' (verbatim)\n第 9 則：')
+  // Three at most.
+  expect(ledger).not.toContain('第 10 則：')
+})
+
+test('a picked prompt outlasts the entry limit; the first one, not picked, does not', async ($, on) => {
+  engine(on, 'KEEP: 5\n- 其餘')
+  await many($, 120)
+  await compact($)
+
+  for (let n = 1; n <= 400; n += 1) {
+    await $.prompt.submit({ ...TYPED, text: `後續 ${n} 號` })
+  }
+
+  const listed = (await run($, '')).text ?? ''
+
+  expect(listed).toContain('500 prompt(s) recorded')
+  expect(listed).toContain('第 5 則：')
+  expect(listed).not.toContain('第 1 則：')
+  expect(listed).toContain('後續 400 號')
+})
+
+test('with the model silent, the prompts picked the last time stay', async ($, on) => {
+  let reply: string | undefined = 'KEEP: 5\n- 其餘'
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('command.register', () => ({ value: { command: 'prompts' } }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.compose', () => ({ sections: [] }))
+  on('session.compact', () => ({ messages: [SUMMARY, KEPT] }))
+  on('model.complete', () =>
+    reply === undefined
+      ? { value: { isAnswered: false, reason: 'empty-reply', usage: USAGE } }
+      : { value: { isAnswered: true, text: reply, usage: USAGE, model: 'haiku' } },
+  )
+  await many($, 120)
+  await compact($)
+  reply = undefined
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain(' (verbatim)\n第 5 則：')
+  expect(ledger).not.toContain(' (verbatim)\n第 1 則：')
+})
+
+test('picked prompts too long for their room are cut to fit it', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('command.register', () => ({ value: { command: 'prompts' } }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
+  on('prompt.compose', () => ({ sections: [] }))
+  on('session.compact', () => ({ messages: [SUMMARY, KEPT] }))
+  // Summaries are not written; only the pick is answered.
+  on('model.complete', (_, e) =>
+    String(e.system).includes('KEEP')
+      ? { value: { isAnswered: true, text: 'KEEP: 1, 2, 3\n- 其餘', usage: USAGE, model: 'haiku' } }
+      : { value: { isAnswered: false, reason: 'empty-reply', usage: USAGE } },
+  )
+
+  for (let n = 1; n <= 3; n += 1) {
+    await $.prompt.submit({ ...TYPED, text: `目標 ${n}：${'很長的規格說明'.repeat(300)}` })
+  }
+
+  await many($, 120)
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('目標 1：')
+  expect(ledger).toContain(' (cut, not the full text)')
+  expect(ledger.length).toBeLessThan(5000)
 })
