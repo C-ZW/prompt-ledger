@@ -94,7 +94,7 @@ The mod registers one slash command on `session.start`. Its output is display-on
 
 ## Where data is kept and what leaves the machine
 
-- **Local storage:** Recorded entries, the session's ledger `id`, the injection flag, the count of entries removed for space, and Haiku's last picks are stored in Claude Code's built-in plugin state with `lasts: 'transcript'`. They live only with that session's transcript. The mod creates no files of its own and makes no direct network requests.
+- **Local storage:** Recorded entries, the session's ledger `id`, the injection flag, the count of entries removed for space, and Haiku's last picks are stored in Claude Code's built-in plugin state with `lasts: 'transcript'`. They live only with that session's transcript (on `2.1.330`, only while the session is running: see [Requirements](#requirements)). The mod creates no files of its own and makes no direct network requests.
 - **What leaves the machine:**
   - After a compaction, the injected `<user-prompt-ledger>` message and the `User prompt ledger` system prompt section are part of the conversation sent to Anthropic through Claude Code, like any other message in the session.
   - Only when a compaction exceeds 2,000 estimated tokens does the mod make extra model calls: it sends the selected long prompts (and, if still over budget, the older prompts along with the newest ones as context) to Claude's `haiku` model via `$.model.complete` using your own Claude Code account.
@@ -104,7 +104,7 @@ The mod registers one slash command on `session.start`. Its output is display-on
 
 ## Requirements
 
-- Claude Code CLI. This mod was developed and tested on Claude Code `2.1.330` to `2.1.335`. Check your version with:
+- Claude Code `2.1.335` or later. The mod keeps its list with the conversation (`lasts: 'transcript'`), and `2.1.330` does not support that: there the mod loads and works, but the list is kept only for the running session, so it does not come back after `--resume` or `--continue`. Versions between the two were not tested. Check your version with:
 
 ```bash
 claude --version
@@ -180,7 +180,7 @@ claude --debug
 - **`/plugin` does nothing in the desktop app:** Install through `+` next to the prompt box -> **Plugins** -> **Add marketplace** (`C-ZW/prompt-ledger`) -> **Add plugin**.
 - **A prompt did not appear in `/prompts`:** Bare slash commands (like `/compact`), `/prompts` itself, meta prompts, empty inputs, and non-user origins (like task notifications) are intentionally not recorded.
 - **Summaries did not run at compaction:** If Haiku fails or times out after 20 seconds, the compaction still completes using `[cut]` fallbacks (and 40-character prefixes if a digest was needed). Uncached long entries are retried on the next compaction.
-- **Warnings from `claude plugin validate`:** it passes with warnings: one `error TS2554: Expected 3 arguments, but got 4` for each `update(..., { lasts: 'transcript' })` call (about fifteen), two `gating hook without .catch` notes, and a missing icon. The engine accepts that argument; loading and running are not affected.
+- **Warnings from `claude plugin validate`:** on `2.1.335` it passes with warnings: two `gating hook without .catch` notes, a missing icon, and a missing marketplace description. The mod loads and runs with them. If it also reports `error TS2554: Expected 3 arguments, but got 4` for each `update(..., { lasts: 'transcript' })` call (14 of them, as `2.1.330` does), your Claude Code does not keep the list with the conversation: update it (see [Requirements](#requirements)).
 
 ## Update and uninstall
 
@@ -221,7 +221,7 @@ claude plugin marketplace remove prompt-ledger
 - **Haiku can pick the wrong prompts:** It sees only what you typed, not Claude's replies, so a long detour can look like a change of task. A prompt left out of one compaction is still stored and can be picked at the next.
 - **Extra model calls when over budget:** Summarization and digesting use `haiku` on your own Claude Code account and add usage and latency (at most 5 summaries per compaction, up to 20 seconds, plus one pick-and-digest call of up to 20 seconds: at most 6 calls).
 - **Advisory rules:** The injected system prompt rules instruct Claude how to weigh the ledger against the compaction summary, but cannot mechanically enforce compliance.
-- **Tested version range:** Developed and tested on Claude Code `2.1.330` to `2.1.335`.
+- **Tested version:** Developed and tested on Claude Code `2.1.335`. On `2.1.330` the list is not kept with the conversation (see [Requirements](#requirements)).
 
 ## Development and testing
 
@@ -237,7 +237,7 @@ Validate the plugin structure and hooks:
 claude plugin validate <folder>
 ```
 
-Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
+Note: on `2.1.335`, `claude plugin validate` passes with warnings (two `gating hook without .catch` notes, no icon, no marketplace description). A `TS2554` for each `update(..., { lasts: 'transcript' })` call, as `2.1.330` reports, means the Claude Code running it does not support `lasts` (see [Requirements](#requirements)).
 
 Run the test suite (38 tests in `tests/ledger.test.ts`):
 

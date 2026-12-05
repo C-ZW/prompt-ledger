@@ -94,7 +94,7 @@
 
 ## 資料存放位置與會離開本機的資料
 
-- **本地存放：** 提示紀錄、工作階段清單 `id`、是否已插入的旗標、因空間被移除的筆數，以及 Haiku 上次挑選的提示，都存在 Claude Code 內建的外掛狀態中，生命週期設為 `lasts: 'transcript'`，只跟著該工作階段的對話紀錄保存。模組不會自行建立任何檔案，也不會直接發起網路連線。
+- **本地存放：** 提示紀錄、工作階段清單 `id`、是否已插入的旗標、因空間被移除的筆數，以及 Haiku 上次挑選的提示，都存在 Claude Code 內建的外掛狀態中，生命週期設為 `lasts: 'transcript'`，只跟著該工作階段的對話紀錄保存（在 `2.1.330` 上只保存到工作階段結束：見[系統需求](#系統需求)）。模組不會自行建立任何檔案，也不會直接發起網路連線。
 - **會離開本機的資料：**
   - 壓縮完成後，插入對話的 `<user-prompt-ledger>` 訊息與系統提示中的 `User prompt ledger` 規則，會像工作階段中的其他對話內容一樣，經由 Claude Code 送往 Anthropic。
   - 只有在壓縮時紀錄超過 2,000 估算 token，模組才會額外透過你自己的 Claude Code 帳號呼叫 `$.model.complete`（`haiku` 模型），送出被挑中需要摘要的長提示（若仍超標，再送出較舊的提示，並附上最新的提示作為參考）。
@@ -104,7 +104,7 @@
 
 ## 系統需求
 
-- Claude Code CLI。本模組在 Claude Code `2.1.330` 至 `2.1.335` 上開發與測試。可用以下指令確認版本：
+- Claude Code `2.1.335` 或更新版本。模組把清單跟著對話保存（`lasts: 'transcript'`），而 `2.1.330` 不支援這個功能：在該版本上模組可以載入與運作，但清單只保存在執行中的工作階段，用 `--resume` 或 `--continue` 回到對話後不會回來。兩個版本之間的版本未經測試。可用以下指令確認版本：
 
 ```bash
 claude --version
@@ -180,7 +180,7 @@ claude --debug
 - **在桌面版輸入 `/plugin` 沒有反應：** 請改由輸入框旁的 `+` -> **Plugins** -> **Add marketplace**（輸入 `C-ZW/prompt-ledger`）-> **Add plugin** 安裝。
 - **剛才的輸入沒有出現在 `/prompts` 裡：** 不帶參數的斜線指令（例如 `/compact`）、`/prompts` 本身、meta 提示、空白輸入，以及非使用者來源（如任務通知）皆依設計不予記錄。
 - **壓縮時沒有產出摘要：** 若 Haiku 失敗或超過 20 秒逾時，壓縮仍會正常完成，並改以 `[cut]` 截斷（較舊的提示則改用每則前 40 字元）作為後備；未快取的長提示會在下次壓縮再重試。
-- **`claude plugin validate` 出現警告：** 結果是「通過但有警告」：每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `error TS2554: Expected 3 arguments, but got 4`（約十五則）、兩則 `gating hook without .catch`，以及缺少圖示。引擎接受這個參數，不影響載入與執行。
+- **`claude plugin validate` 出現警告：** 在 `2.1.335` 上結果是「通過但有警告」：兩則 `gating hook without .catch`、缺少圖示，以及缺少 marketplace 說明。有這些警告時模組仍可載入與執行。如果還出現每個 `update(..., { lasts: 'transcript' })` 呼叫各一則的 `error TS2554: Expected 3 arguments, but got 4`（共 14 則，`2.1.330` 就是如此），代表你的 Claude Code 不會把清單跟著對話保存：請更新（見[系統需求](#系統需求)）。
 
 ## 更新與移除
 
@@ -221,7 +221,7 @@ claude plugin marketplace remove prompt-ledger
 - **Haiku 可能挑錯：** 它只看得到你輸入的內容，看不到 Claude 的回覆，所以長時間的岔題可能被誤判成換了工作。某次壓縮沒被挑中的提示仍在儲存中，下次壓縮可以再被挑中。
 - **超過預算時會有額外模型呼叫：** 摘要與較舊提示的挑選、濃縮會透過你自己的 Claude Code 帳號呼叫 `haiku`，會增加用量與延遲（一次壓縮最多摘要 5 筆、最長 20 秒，若需挑選與濃縮另加一次、最長 20 秒；合計最多 6 次呼叫）。
 - **規則屬於提示引導：** 系統提示中的 `User prompt ledger` 規則用來引導模型如何看待清單與壓縮摘要，無法以程式強制模型遵守。
-- **已測試版本範圍：** 僅在 Claude Code `2.1.330` 至 `2.1.335` 開發與測試。
+- **已測試版本：** 在 Claude Code `2.1.335` 開發與測試。在 `2.1.330` 上，清單不會跟著對話保存（見[系統需求](#系統需求)）。
 
 ## 開發與測試
 
@@ -237,7 +237,7 @@ claude --plugin-dir <folder>
 claude plugin validate <folder>
 ```
 
-註：`claude plugin validate` 會通過但有警告，其中每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `TS2554`；引擎接受該參數，不影響載入。
+註：在 `2.1.335` 上，`claude plugin validate` 會通過但有警告（兩則 `gating hook without .catch`、沒有圖示、沒有 marketplace 說明）。如果每個 `update(..., { lasts: 'transcript' })` 呼叫各出現一則 `TS2554`（`2.1.330` 就是如此），代表執行它的 Claude Code 不支援 `lasts`（見[系統需求](#系統需求)）。
 
 執行測試（`tests/ledger.test.ts` 共 38 個測試）：
 
