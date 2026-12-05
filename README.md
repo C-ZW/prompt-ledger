@@ -129,7 +129,7 @@ Install at user scope (every session):
 claude plugin install prompt-ledger --marketplace C-ZW/prompt-ledger
 ```
 
-Install for the current project only:
+Install for the current project only (the plugin is enabled in the project's `.claude/settings.json`; the marketplace entry still goes into your user settings):
 
 ```bash
 claude plugin install prompt-ledger --marketplace C-ZW/prompt-ledger --scope project
@@ -171,11 +171,13 @@ Then ask Claude "can you see the user prompt ledger?". It should find a message 
 claude --debug
 ```
 
+  The log is written to `~/.claude/debug/latest`; look for lines that mention `prompt-ledger`.
+
 - **Verify plugin installation and version:** Run `claude plugin list` and `claude --version`.
 - **`/plugin` does nothing in the desktop app:** Install through `+` next to the prompt box -> **Plugins** -> **Add marketplace** (`C-ZW/prompt-ledger`) -> **Add plugin**.
 - **A prompt did not appear in `/prompts`:** Bare slash commands (like `/compact`), `/prompts` itself, meta prompts, empty inputs, and non-user origins (like task notifications) are intentionally not recorded.
 - **Summaries did not run at compaction:** If Haiku fails or times out after 20 seconds, the compaction still completes using `[cut]` fallbacks (and 40-character prefixes if a digest was needed). Uncached long entries are retried on the next compaction.
-- **`TS2554` warning from `claude plugin validate`:** `claude plugin validate` prints a `TS2554` warning for `update(..., { lasts: 'transcript' })`. The shipped types allow that argument and loading is not affected.
+- **Warnings from `claude plugin validate`:** it passes with warnings: one `error TS2554: Expected 3 arguments, but got 4` for each `update(..., { lasts: 'transcript' })` call (about ten), two `gating hook without .catch` notes, and a missing icon. The engine accepts that argument; loading and running are not affected.
 
 ## Update and uninstall
 
@@ -185,10 +187,24 @@ Update:
 claude plugin update prompt-ledger
 ```
 
+Restart Claude Code for an update to apply.
+
 Uninstall:
 
 ```bash
 claude plugin uninstall prompt-ledger
+```
+
+That removes a user-scope install. If you installed with `--scope project`, run this in the project instead:
+
+```bash
+claude plugin uninstall prompt-ledger --scope project
+```
+
+Uninstalling leaves the marketplace entry in your user settings. To remove that too:
+
+```bash
+claude plugin marketplace remove prompt-ledger
 ```
 
 ## Known limitations
@@ -217,7 +233,7 @@ Validate the plugin structure and hooks:
 claude plugin validate <folder>
 ```
 
-Note: `claude plugin validate` prints a `TS2554` warning for `update(..., { lasts: 'transcript' })`; the shipped types allow that argument and loading is not affected.
+Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
 
 Run the test suite (22 tests in `tests/ledger.test.ts`):
 

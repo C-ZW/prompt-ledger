@@ -129,7 +129,7 @@ claude --version
 claude plugin install prompt-ledger --marketplace C-ZW/prompt-ledger
 ```
 
-僅安裝到目前專案：
+僅安裝到目前專案（外掛在專案的 `.claude/settings.json` 中啟用；marketplace 項目仍會寫入使用者設定）：
 
 ```bash
 claude plugin install prompt-ledger --marketplace C-ZW/prompt-ledger --scope project
@@ -171,11 +171,13 @@ claude plugin list
 claude --debug
 ```
 
+  記錄會寫到 `~/.claude/debug/latest`，找提到 `prompt-ledger` 的行。
+
 - **確認版本與安裝狀態：** 執行 `claude plugin list` 與 `claude --version`。
 - **在桌面版輸入 `/plugin` 沒有反應：** 請改由輸入框旁的 `+` -> **Plugins** -> **Add marketplace**（輸入 `C-ZW/prompt-ledger`）-> **Add plugin** 安裝。
 - **剛才的輸入沒有出現在 `/prompts` 裡：** 不帶參數的斜線指令（例如 `/compact`）、`/prompts` 本身、meta 提示、空白輸入，以及非使用者來源（如任務通知）皆依設計不予記錄。
 - **壓縮時沒有產出摘要：** 若 Haiku 失敗或超過 20 秒逾時，壓縮仍會正常完成，並改以 `[cut]` 截斷（中段則改用前 40 字元）作為後備；未快取的長提示會在下次壓縮再重試。
-- **`claude plugin validate` 出現 `TS2554` 警告：** `claude plugin validate` 會針對 `update(..., { lasts: 'transcript' })` 印出 `TS2554` 警告；實際隨附的型別定義允許這個參數，不影響載入與執行。
+- **`claude plugin validate` 出現警告：** 結果是「通過但有警告」：每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `error TS2554: Expected 3 arguments, but got 4`（約十則）、兩則 `gating hook without .catch`，以及缺少圖示。引擎接受這個參數，不影響載入與執行。
 
 ## 更新與移除
 
@@ -185,10 +187,24 @@ claude --debug
 claude plugin update prompt-ledger
 ```
 
+更新後要重新啟動 Claude Code 才會套用。
+
 移除：
 
 ```bash
 claude plugin uninstall prompt-ledger
+```
+
+這會移除 user 範圍的安裝。如果當初是用 `--scope project` 安裝，請改在該專案內執行：
+
+```bash
+claude plugin uninstall prompt-ledger --scope project
+```
+
+移除後 marketplace 項目仍留在使用者設定中。要一併移除：
+
+```bash
+claude plugin marketplace remove prompt-ledger
 ```
 
 ## 已知限制
@@ -217,7 +233,7 @@ claude --plugin-dir <folder>
 claude plugin validate <folder>
 ```
 
-註：`claude plugin validate` 會針對 `update(..., { lasts: 'transcript' })` 印出 `TS2554` 警告；隨附型別允許該參數，不影響載入。
+註：`claude plugin validate` 會通過但有警告，其中每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `TS2554`；引擎接受該參數，不影響載入。
 
 執行測試（`tests/ledger.test.ts` 共 22 個測試）：
 
