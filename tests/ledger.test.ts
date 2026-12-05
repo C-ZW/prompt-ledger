@@ -225,7 +225,7 @@ test('/prompts drop removes an entry from the next compaction', async ($, on) =>
 })
 
 test('many short prompts over budget: first and newest verbatim, middle one digest', async ($, on) => {
-  const { asked } = engine(on, '- 中段的指示')
+  const { asked } = engine(on, 'KEEP: 1\n- 中段的指示')
 
   for (let n = 1; n <= 120; n += 1) {
     await $.prompt.submit({ ...TYPED, text: `第 ${n} 則：這是一句普通長度的指示，用來把清單撐過上限` })
@@ -616,20 +616,61 @@ test('the transcript shows one line in place of the list', async ($, on) => {
 
   expect(ledger).toContain('只修登入頁的 bug')
 
+  const rows = [
+    { text: ledger, origin: { kind: 'unclassified' } },
+    { text: '只修登入頁的 bug', origin: { kind: 'composer' } },
+    // The person pasting the list's first line sees what they sent.
+    { text: ledger, origin: { kind: 'composer' } },
+  ] as const
+
   for (const surface of ['terminal', 'desktop'] as const) {
-    for (const text of [ledger, '只修登入頁的 bug']) {
+    for (const props of rows) {
       const ui = await $.ui.mount({
         plugin: 'prompt-ledger',
         surface,
         component: 'UserMessage',
-        props: { text, origin: { kind: 'composer' }, isExpanded: true },
+        props: { ...props, isExpanded: true },
       })
       await ui.unmount()
     }
   }
 
-  expect(seen).toHaveLength(4)
+  expect(seen).toHaveLength(6)
   expect(seen.filter(text => text.startsWith('Prompt ledger added after compaction'))).toHaveLength(2)
   expect(seen.filter(text => text === '只修登入頁的 bug')).toHaveLength(2)
-  expect(seen.some(text => text.includes('<user-prompt-ledger'))).toBe(false)
+  expect(seen.filter(text => text === ledger)).toHaveLength(2)
 })
+
+test('prompts full of emoji are cut or removed for space, never looped on', async ($, on) => {
+  engine(on)
+
+  for (let index = 0; index < 60; index += 1) {
+    const many = index % 10 === 0 ? 1300 : 900
+    await $.prompt.submit({ ...TYPED, text: `${index} ${'😀'.repeat(many)}` })
+  }
+
+  const listed = await run($, '')
+  const count = Number(/(\d+) prompt\(s\) recorded/.exec(listed.text ?? '')?.[1])
+
+  expect(count).toBeGreaterThan(0)
+  expect(count).toBeLessThan(60)
+})
+
+for (const reply of ['I cannot help with that.', 'KEEP: the first two\n- 其餘']) {
+  test(`a selector reply that is not well formed is not used: ${reply.split('\n')[0]}`, async ($, on) => {
+    const { asked } = engine(on, reply)
+
+    for (let n = 1; n <= 120; n += 1) {
+      await $.prompt.submit({ ...TYPED, text: `第 ${n} 則：這是一句普通長度的指示，用來把清單撐過上限` })
+    }
+
+    const done = await compact($)
+    const ledger = done.messages?.[1]?.text ?? ''
+
+    expect(asked.some(one => one.includes('<prompts>'))).toBe(true)
+    expect(ledger).not.toContain('I cannot help')
+    expect(ledger).not.toContain('- 其餘')
+    expect(ledger).toContain('(no digest: only the start of each')
+    expect(ledger).toContain(' (verbatim)\n第 1 則：')
+  })
+}

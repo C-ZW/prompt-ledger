@@ -71,9 +71,9 @@ For a normal main-session compaction:
    - If the rendered ledger still exceeds 2,000 estimated tokens and has more than 2 entries, the mod keeps as many of the newest entries as fit after reserving 350 estimated tokens for a digest and 500 for picked prompts (at least the newest entry is always kept).
    - The older entries are sent together to `haiku` (low effort, `maxTokens: 700`, 20-second timeout), with the newest ones as context, in one call. Haiku does two things: it picks up to 3 older prompts that state the work you are on now, or a limit or change of direction that still governs it (greetings, passing questions and plainly finished work are left out; an earlier goal it is unsure about is kept), and it condenses the rest into a bullet list of roughly 300 tokens in your language, preserving instructions, limits, prohibitions and scope changes.
    - The picked prompts are put back **word for word from what was stored**, not as Haiku wrote them; Haiku only says which ones. If they do not fit the 500-token room, a cached summary or a cut is used instead. The picked prompts are also the ones spared when storage limits remove old entries. In a session where your first prompt states the goal, Haiku picks it; in one that opens with a greeting, or moves on to different work, it picks the prompt that states the current work.
-   - **If Haiku does not answer** (or was already skipped after a failed batch above): the prompts it picked at the previous compaction are kept word for word (entry #1 if it never picked any), and the mod builds a local fallback from the other older entries, working backward from newest to oldest, flattening whitespace and keeping the first 40 characters of each entry within a 350-estimated-token limit, then displaying them in chronological order with a note of how many older entries were omitted.
+   - **If Haiku does not answer, or its reply has no well-formed `KEEP:` line** (or it was already skipped after a failed batch above): the prompts it picked at the previous compaction are kept word for word (entry #1 if it never picked any), and the mod builds a local fallback from the other older entries, working backward from newest to oldest, flattening whitespace and keeping the first 40 characters of each entry within a 350-estimated-token limit, then displaying them in chronological order with a note of how many older entries were omitted.
 6. **Insert the ledger and enable rules:**
-   - Each row is labelled `(verbatim)`, `(summary, not verbatim)`, or `(cut, not the full text)`. The digest of older prompts is labelled `(digest of N other prompts, not verbatim)` or `(no digest: only the start of each other prompt, not the full text...)`.
+   - Each row is labelled `(verbatim)`, `(summary, not verbatim)`, or `(cut, not the full text)`. The digest of older prompts is labelled `(digest of N other prompt(s), not verbatim)` or `(no digest: only the start of each other prompt, not the full text...)` (`other` is left out when no prompt was picked).
    - Any `<user-prompt-ledger` or `</user-prompt-ledger>` text inside a prompt is escaped by replacing `<` with the fullwidth character `＜` so a pasted tag cannot close the ledger block early.
    - The ledger message is placed at index 1 of the post-compaction messages—immediately after the compaction summary and never between a tool call and its result—and the `User prompt ledger` system prompt rules are enabled for subsequent turns.
    - The transcript does not show the list: a `ui.render` hook on `UserMessage` draws it as one line, `Prompt ledger added after compaction (the model reads it; /prompts lists it)`. Only the drawing changes; the model still reads the full list.
@@ -94,7 +94,7 @@ The mod registers one slash command on `session.start`. Its output is display-on
 
 ## Where data is kept and what leaves the machine
 
-- **Local storage:** Recorded entries, the session's ledger `id`, and the injection flag are stored in Claude Code's built-in plugin state with `lasts: 'transcript'`. They live only with that session's transcript. The mod creates no files of its own and makes no direct network requests.
+- **Local storage:** Recorded entries, the session's ledger `id`, the injection flag, the count of entries removed for space, and Haiku's last picks are stored in Claude Code's built-in plugin state with `lasts: 'transcript'`. They live only with that session's transcript. The mod creates no files of its own and makes no direct network requests.
 - **What leaves the machine:**
   - After a compaction, the injected `<user-prompt-ledger>` message and the `User prompt ledger` system prompt section are part of the conversation sent to Anthropic through Claude Code, like any other message in the session.
   - Only when a compaction exceeds 2,000 estimated tokens does the mod make extra model calls: it sends the selected long prompts (and, if still over budget, the older prompts along with the newest ones as context) to Claude's `haiku` model via `$.model.complete` using your own Claude Code account.
@@ -239,7 +239,7 @@ claude plugin validate <folder>
 
 Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
 
-Run the test suite (35 tests in `tests/ledger.test.ts`):
+Run the test suite (38 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -263,7 +263,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     35 unit tests using claude-code/testing
+  ledger.test.ts     38 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

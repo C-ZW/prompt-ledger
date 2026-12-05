@@ -148,11 +148,11 @@ const bounded = (list: readonly Entry[], held: readonly string[]): Entry[] => {
     kept.splice(at, 1)
   }
 
+  // Counted in characters, as cut() counts: a cut entry is never picked again.
+  const size = (entry: Entry | undefined): number => Array.from(entry?.text ?? '').length
+
   while (JSON.stringify(kept).length > LIST_CHARS) {
-    const longest = kept.reduce(
-      (at, entry, index) => (entry.text.length > (kept[at]?.text.length ?? 0) ? index : at),
-      0,
-    )
+    const longest = kept.reduce((at, entry, index) => (size(entry) > size(kept[at]) ? index : at), 0)
     const entry = kept[longest]
 
     if (kept.some(one => one.summary !== undefined)) {
@@ -163,7 +163,7 @@ const bounded = (list: readonly Entry[], held: readonly string[]): Entry[] => {
       if (one !== undefined) {
         kept[at] = { at: one.at, text: one.text, id: one.id }
       }
-    } else if (entry !== undefined && entry.text.length > 1200) {
+    } else if (entry !== undefined && size(entry) > 1200) {
       kept[longest] = { at: entry.at, text: cut(entry.text, 500), id: entry.id }
     } else {
       const at = oldest()
@@ -408,8 +408,9 @@ const listed = async (
           700,
         )
       : undefined
-    const line = reply?.match(/^\s*KEEP:(.*)$/im) ?? undefined
-    const digest = reply?.replace(/^\s*KEEP:.*$/im, '').trim() ?? ''
+    // A reply without a well-formed KEEP line is not used at all.
+    const line = reply?.match(/^\s*KEEP:\s*(none|\d+(?:\s*,\s*\d+)*)\s*$/im) ?? undefined
+    const digest = line === undefined ? '' : (reply ?? '').replace(line[0], '').trim()
     // No pick to read: those picked the last time, else the first prompt.
     const before = shownItems
       .slice(0, from)
@@ -580,11 +581,13 @@ export const register: Register = on => {
     // secret out): then what entered. Text only put around it is left out.
     const typed = command === undefined ? e.text.replace(REMINDERS, '').trim() : command.args.trim()
     const after = entered.text.replace(REMINDERS, '').trim()
-    const isWhole = wrapped(after, typed) || (command !== undefined && wrapped(after, e.text.trim()))
+    const isWhole =
+      wrapped(after, typed) ||
+      (command !== undefined && wrapped(after, e.text.replace(REMINDERS, '').trim()))
     const text =
       command === undefined ? (isWhole ? typed : after) : isWhole ? `/${command.name} ${typed}` : ''
 
-    if (text === '') {
+    if (typed === '' || text === '') {
       return entered
     }
 
@@ -656,7 +659,10 @@ export const register: Register = on => {
 
   // The list is for the model: the transcript shows one line in its place.
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
-    const id = await read($, mark).catch(() => '')
+    const kind = e.props.origin.kind
+    // What someone sent, even with the list's own first line, is shown as sent.
+    const isSent = kind === 'composer' || kind === 'bridge' || kind === 'sdk'
+    const id = isSent ? '' : await read($, mark).catch(() => '')
 
     if (id === '' || !e.props.text.trimStart().startsWith(openOf(id))) {
       return next(e)

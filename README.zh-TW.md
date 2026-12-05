@@ -71,9 +71,9 @@
    - 若渲染後的清單仍超過 2,000 估算 token 且超過 2 筆，模組會在預留 350 估算 token 給濃縮摘要、500 給挑選的提示後，保留盡可能多的最新項目（至少保留最新 1 筆）。
    - 較舊的項目會一起送往 `haiku`（低思考強度、`maxTokens: 700`、逾時 20 秒），最新的項目作為參考，只呼叫一次。Haiku 做兩件事：挑出最多 3 則較舊的提示，內容是你目前正在做的工作，或仍然約束它的限制、轉向（打招呼、順口的問題與明顯已完成的工作不選；不確定舊目標是否仍有效時會選）；再把其餘的整理成大約 300 token、與你同語言的條列摘要，保留指示、限制、禁止事項與範圍變更。
    - 被挑中的提示會**從儲存的原文逐字放回**，不是 Haiku 寫的版本；Haiku 只負責指出是哪幾則。放不進 500 token 的空間時，改用已快取的摘要或截斷。儲存空間不足而刪除舊紀錄時，被挑中的提示也會被保留。第一則就說明目標的工作階段，Haiku 會挑第一則；以打招呼開場或中途換了工作的，會挑說明目前工作的那則。
-   - **若 Haiku 沒有回應**（或已在前一步因整批失敗而停用）：上次壓縮挑中的提示仍逐字保留（從未挑選過則保留第 1 筆），其餘較舊的項目改用本地後備：從最新的往回取，將空白壓平後每筆取前 40 字元，裝滿 350 估算 token 為止，再依時間順序排列，並註明省略了多少更舊的項目。
+   - **若 Haiku 沒有回應，或回覆缺少格式正確的 `KEEP:` 行**（或已在前一步因整批失敗而停用）：上次壓縮挑中的提示仍逐字保留（從未挑選過則保留第 1 筆），其餘較舊的項目改用本地後備：從最新的往回取，將空白壓平後每筆取前 40 字元，裝滿 350 估算 token 為止，再依時間順序排列，並註明省略了多少更舊的項目。
 6. **插入清單並啟用規則：**
-   - 每筆項目會標記 `(verbatim)`、`(summary, not verbatim)` 或 `(cut, not the full text)`；較舊提示的濃縮摘要標記 `(digest of N other prompts, not verbatim)` 或 `(no digest: only the start of each other prompt, not the full text...)`。
+   - 每筆項目會標記 `(verbatim)`、`(summary, not verbatim)` 或 `(cut, not the full text)`；較舊提示的濃縮摘要標記 `(digest of N other prompt(s), not verbatim)` 或 `(no digest: only the start of each other prompt, not the full text...)`（沒有挑選任何提示時不含 `other`）。
    - 任何提示內容中的 `<user-prompt-ledger` 或 `</user-prompt-ledger>` 都會把 `<` 替換成全形 `＜`，避免貼上的標籤提前關閉清單區塊。
    - 清單訊息會插在壓縮後訊息列表的索引 1（緊接在壓縮摘要之後，絕不插在工具呼叫與其結果之間），並為後續對話開啟 `User prompt ledger` 系統提示規則。
    - 對話畫面不會顯示整份清單：一個針對 `UserMessage` 的 `ui.render` hook 會把它畫成一行 `Prompt ledger added after compaction (the model reads it; /prompts lists it)`。只改畫面，模型讀到的仍是完整清單。
@@ -94,7 +94,7 @@
 
 ## 資料存放位置與會離開本機的資料
 
-- **本地存放：** 提示紀錄、工作階段清單 `id` 與是否已插入的旗標，都存在 Claude Code 內建的外掛狀態中，生命週期設為 `lasts: 'transcript'`，只跟著該工作階段的對話紀錄保存。模組不會自行建立任何檔案，也不會直接發起網路連線。
+- **本地存放：** 提示紀錄、工作階段清單 `id`、是否已插入的旗標、因空間被移除的筆數，以及 Haiku 上次挑選的提示，都存在 Claude Code 內建的外掛狀態中，生命週期設為 `lasts: 'transcript'`，只跟著該工作階段的對話紀錄保存。模組不會自行建立任何檔案，也不會直接發起網路連線。
 - **會離開本機的資料：**
   - 壓縮完成後，插入對話的 `<user-prompt-ledger>` 訊息與系統提示中的 `User prompt ledger` 規則，會像工作階段中的其他對話內容一樣，經由 Claude Code 送往 Anthropic。
   - 只有在壓縮時紀錄超過 2,000 估算 token，模組才會額外透過你自己的 Claude Code 帳號呼叫 `$.model.complete`（`haiku` 模型），送出被挑中需要摘要的長提示（若仍超標，再送出較舊的提示，並附上最新的提示作為參考）。
@@ -239,7 +239,7 @@ claude plugin validate <folder>
 
 註：`claude plugin validate` 會通過但有警告，其中每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `TS2554`；引擎接受該參數，不影響載入。
 
-執行測試（`tests/ledger.test.ts` 共 35 個測試）：
+執行測試（`tests/ledger.test.ts` 共 38 個測試）：
 
 ```bash
 claude plugin test <folder>
@@ -263,7 +263,7 @@ hooks/
 types/
   index.d.ts         Entry 型別與 claude-code 的 PluginState 擴充宣告
 tests/
-  ledger.test.ts     使用 claude-code/testing 撰寫的 35 個單元測試
+  ledger.test.ts     使用 claude-code/testing 撰寫的 38 個單元測試
 tsconfig.json        繼承首次載入時產生的 ./.claude-plugin/types/tsconfig.json
 .gitignore           忽略 .DS_Store、*.log 與 .claude-plugin/types/
 LICENSE              MIT 授權條款
