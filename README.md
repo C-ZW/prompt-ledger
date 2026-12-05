@@ -180,7 +180,7 @@ claude --debug
 - **`/plugin` does nothing in the desktop app:** Install through `+` next to the prompt box -> **Plugins** -> **Add marketplace** (`C-ZW/prompt-ledger`) -> **Add plugin**.
 - **A prompt did not appear in `/prompts`:** Bare slash commands (like `/compact`), `/prompts` itself, meta prompts, empty inputs, and non-user origins (like task notifications) are intentionally not recorded.
 - **Summaries did not run at compaction:** If Haiku fails or times out after 20 seconds, the compaction still completes using `[cut]` fallbacks (and 40-character prefixes if a digest was needed). Uncached long entries are retried on the next compaction.
-- **Warnings from `claude plugin validate`:** on `2.1.335` it passes with warnings: two `gating hook without .catch` notes, a missing icon, and a missing marketplace description. The mod loads and runs with them. If it also reports `error TS2554: Expected 3 arguments, but got 4` for each `update(..., { lasts: 'transcript' })` call (14 of them, as `2.1.330` does), your Claude Code does not keep the list with the conversation: update it (see [Requirements](#requirements)).
+- **`claude plugin validate` reports `TS2554`:** on `2.1.335` it passes; its report includes two `gating hook without .catch` notes, which are not errors. If it reports `error TS2554: Expected 3 arguments, but got 4` for each `update(..., { lasts: 'transcript' })` call (14 of them, as `2.1.330` does), your Claude Code does not keep the list with the conversation: update it (see [Requirements](#requirements)).
 
 ## Update and uninstall
 
@@ -239,7 +239,7 @@ Validate the plugin structure and hooks:
 claude plugin validate <folder>
 ```
 
-Note: on `2.1.335`, `claude plugin validate` passes with warnings (two `gating hook without .catch` notes, no icon, no marketplace description). A `TS2554` for each `update(..., { lasts: 'transcript' })` call, as `2.1.330` reports, means the Claude Code running it does not support `lasts` (see [Requirements](#requirements)).
+Note: on `2.1.335`, `claude plugin validate` passes (its report includes two `gating hook without .catch` notes). A `TS2554` for each `update(..., { lasts: 'transcript' })` call, as `2.1.330` reports, means the Claude Code running it does not support `lasts` (see [Requirements](#requirements)).
 
 Run the test suite (38 tests in `tests/ledger.test.ts`):
 
@@ -259,6 +259,7 @@ tsc -p <folder>
 .claude-plugin/
   plugin.json        Plugin manifest (name, version, metadata, types entry)
   marketplace.json   Marketplace manifest pointing to ./
+  icon.png           Icon for a directory listing
 hooks/
   hooks.json         Registers ./register.ts as the hooks module
   register.ts        Hook handlers, storage bounds, compaction logic, /prompts command

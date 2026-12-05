@@ -7,5 +7,8 @@
   "repository": "https://github.com/C-ZW/prompt-ledger",
   "homepage": "https://github.com/C-ZW/prompt-ledger",
   "keywords": ["compaction", "context", "prompts", "mod"],
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "icon": "./.claude-plugin/icon.png",
+  "documentationUrl": "https://github.com/C-ZW/prompt-ledger#readme",
+  "supportUrl": "https://github.com/C-ZW/prompt-ledger/issues"
 }

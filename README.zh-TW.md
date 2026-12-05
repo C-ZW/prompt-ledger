@@ -180,7 +180,7 @@ claude --debug
 - **在桌面版輸入 `/plugin` 沒有反應：** 請改由輸入框旁的 `+` -> **Plugins** -> **Add marketplace**（輸入 `C-ZW/prompt-ledger`）-> **Add plugin** 安裝。
 - **剛才的輸入沒有出現在 `/prompts` 裡：** 不帶參數的斜線指令（例如 `/compact`）、`/prompts` 本身、meta 提示、空白輸入，以及非使用者來源（如任務通知）皆依設計不予記錄。
 - **壓縮時沒有產出摘要：** 若 Haiku 失敗或超過 20 秒逾時，壓縮仍會正常完成，並改以 `[cut]` 截斷（較舊的提示則改用每則前 40 字元）作為後備；未快取的長提示會在下次壓縮再重試。
-- **`claude plugin validate` 出現警告：** 在 `2.1.335` 上結果是「通過但有警告」：兩則 `gating hook without .catch`、缺少圖示，以及缺少 marketplace 說明。有這些警告時模組仍可載入與執行。如果還出現每個 `update(..., { lasts: 'transcript' })` 呼叫各一則的 `error TS2554: Expected 3 arguments, but got 4`（共 14 則，`2.1.330` 就是如此），代表你的 Claude Code 不會把清單跟著對話保存：請更新（見[系統需求](#系統需求)）。
+- **`claude plugin validate` 出現 `TS2554`：** 在 `2.1.335` 上會通過；報告中有兩則 `gating hook without .catch`，這不是錯誤。如果出現每個 `update(..., { lasts: 'transcript' })` 呼叫各一則的 `error TS2554: Expected 3 arguments, but got 4`（共 14 則，`2.1.330` 就是如此），代表你的 Claude Code 不會把清單跟著對話保存：請更新（見[系統需求](#系統需求)）。
 
 ## 更新與移除
 
@@ -239,7 +239,7 @@ claude --plugin-dir <folder>
 claude plugin validate <folder>
 ```
 
-註：在 `2.1.335` 上，`claude plugin validate` 會通過但有警告（兩則 `gating hook without .catch`、沒有圖示、沒有 marketplace 說明）。如果每個 `update(..., { lasts: 'transcript' })` 呼叫各出現一則 `TS2554`（`2.1.330` 就是如此），代表執行它的 Claude Code 不支援 `lasts`（見[系統需求](#系統需求)）。
+註：在 `2.1.335` 上，`claude plugin validate` 會通過（報告中有兩則 `gating hook without .catch`）。如果每個 `update(..., { lasts: 'transcript' })` 呼叫各出現一則 `TS2554`（`2.1.330` 就是如此），代表執行它的 Claude Code 不支援 `lasts`（見[系統需求](#系統需求)）。
 
 執行測試（`tests/ledger.test.ts` 共 38 個測試）：
 
@@ -259,6 +259,7 @@ tsc -p <folder>
 .claude-plugin/
   plugin.json        外掛描述檔（名稱、版本、中繼資料、型別進入點）
   marketplace.json   市集清單，指向 ./
+  icon.png           上架目錄用的圖示
 hooks/
   hooks.json         宣告 hooks 模組為 ./register.ts
   register.ts        Hook 處理器、儲存上限、壓縮邏輯與 /prompts 指令

@@ -1,6 +1,7 @@
 {
   "name": "prompt-ledger",
   "owner": { "name": "C-ZW" },
+  "description": "prompt-ledger: a Claude Code mod that puts your own prompts back after each compaction",
   "plugins": [
     {
       "name": "prompt-ledger",
