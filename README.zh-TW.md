@@ -76,6 +76,7 @@
    - 每筆項目會標記 `(verbatim)`、`(summary, not verbatim)` 或 `(cut, not the full text)`；較舊提示的濃縮摘要標記 `(digest of N other prompts, not verbatim)` 或 `(no digest: only the start of each other prompt, not the full text...)`。
    - 任何提示內容中的 `<user-prompt-ledger` 或 `</user-prompt-ledger>` 都會把 `<` 替換成全形 `＜`，避免貼上的標籤提前關閉清單區塊。
    - 清單訊息會插在壓縮後訊息列表的索引 1（緊接在壓縮摘要之後，絕不插在工具呼叫與其結果之間），並為後續對話開啟 `User prompt ledger` 系統提示規則。
+   - 對話畫面不會顯示整份清單：一個針對 `UserMessage` 的 `ui.render` hook 會把它畫成一行 `Prompt ledger added after compaction (the model reads it; /prompts lists it)`。只改畫面，模型讀到的仍是完整清單。
 
 關於「verbatim（原文）」的例外說明：標記為 `(verbatim)` 的項目放回的是儲存的提示文字，但記錄時已去除前後空白、帶參數的斜線指令會正規化為 `/<name> <args>`，且內容若含 `<user-prompt-ledger` 或 `</user-prompt-ledger>` 會將 `<` 換成全形 `＜`。至於記錄時超過 8,000 字元被截斷、因總 JSON 超過 90,000 字元被截斷，或在摘要失敗後因超過 600 字元被截斷的項目，都會標記為 `(cut, not the full text)`。
 
@@ -163,7 +164,7 @@ claude plugin list
 /compact
 ```
 
-然後問 Claude「你看得到 user prompt ledger 嗎」。它應該會找到一則以 `<user-prompt-ledger` 開頭的訊息，裡面逐則引用你先前的提示，每則標示 `(verbatim)`。
+對話畫面會在清單的位置顯示一行 `Prompt ledger added after compaction`。然後問 Claude「你看得到 user prompt ledger 嗎」。它應該會找到一則以 `<user-prompt-ledger` 開頭的訊息，裡面逐則引用你先前的提示，每則標示 `(verbatim)`。
 
 ## 疑難排解
 
@@ -238,7 +239,7 @@ claude plugin validate <folder>
 
 註：`claude plugin validate` 會通過但有警告，其中每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `TS2554`；引擎接受該參數，不影響載入。
 
-執行測試（`tests/ledger.test.ts` 共 34 個測試）：
+執行測試（`tests/ledger.test.ts` 共 35 個測試）：
 
 ```bash
 claude plugin test <folder>
@@ -262,7 +263,7 @@ hooks/
 types/
   index.d.ts         Entry 型別與 claude-code 的 PluginState 擴充宣告
 tests/
-  ledger.test.ts     使用 claude-code/testing 撰寫的 34 個單元測試
+  ledger.test.ts     使用 claude-code/testing 撰寫的 35 個單元測試
 tsconfig.json        繼承首次載入時產生的 ./.claude-plugin/types/tsconfig.json
 .gitignore           忽略 .DS_Store、*.log 與 .claude-plugin/types/
 LICENSE              MIT 授權條款

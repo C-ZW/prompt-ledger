@@ -601,3 +601,35 @@ test('text a hook puts around a prompt is not recorded; a hook that changes it i
   expect(shown).not.toContain('context from a hook')
   expect(shown).toContain('不要改兩個檔案')
 })
+
+test('the transcript shows one line in place of the list', async ($, on) => {
+  engine(on)
+  const seen: string[] = []
+  on('ui.render', { component: 'UserMessage' }, (_, e, next) => {
+    seen.push(e.props.text)
+
+    return next(e)
+  })
+  await $.prompt.submit({ ...TYPED, text: '只修登入頁的 bug，不要動其他檔案' })
+  const done = await compact($)
+  const ledger = done.messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('只修登入頁的 bug')
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    for (const text of [ledger, '只修登入頁的 bug']) {
+      const ui = await $.ui.mount({
+        plugin: 'prompt-ledger',
+        surface,
+        component: 'UserMessage',
+        props: { text, origin: { kind: 'composer' }, isExpanded: true },
+      })
+      await ui.unmount()
+    }
+  }
+
+  expect(seen).toHaveLength(4)
+  expect(seen.filter(text => text.startsWith('Prompt ledger added after compaction'))).toHaveLength(2)
+  expect(seen.filter(text => text === '只修登入頁的 bug')).toHaveLength(2)
+  expect(seen.some(text => text.includes('<user-prompt-ledger'))).toBe(false)
+})

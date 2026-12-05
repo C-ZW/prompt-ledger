@@ -76,6 +76,7 @@ For a normal main-session compaction:
    - Each row is labelled `(verbatim)`, `(summary, not verbatim)`, or `(cut, not the full text)`. The digest of older prompts is labelled `(digest of N other prompts, not verbatim)` or `(no digest: only the start of each other prompt, not the full text...)`.
    - Any `<user-prompt-ledger` or `</user-prompt-ledger>` text inside a prompt is escaped by replacing `<` with the fullwidth character `＜` so a pasted tag cannot close the ledger block early.
    - The ledger message is placed at index 1 of the post-compaction messages—immediately after the compaction summary and never between a tool call and its result—and the `User prompt ledger` system prompt rules are enabled for subsequent turns.
+   - The transcript does not show the list: a `ui.render` hook on `UserMessage` draws it as one line, `Prompt ledger added after compaction (the model reads it; /prompts lists it)`. Only the drawing changes; the model still reads the full list.
 
 Note on "verbatim": rows labelled `(verbatim)` contain the stored prompt text, except that leading and trailing whitespace was trimmed on record, slash commands with arguments were normalized to `/<name> <args>`, and any `<user-prompt-ledger` or `</user-prompt-ledger>` tag in the text has `<` replaced with `＜`. Prompts cut at record time (> 8,000 chars), cut due to storage limits (> 90,000 JSON chars), or cut after a failed summary (> 600 chars) are labelled `(cut, not the full text)`.
 
@@ -163,7 +164,7 @@ To see the list put back, compact the session:
 /compact
 ```
 
-Then ask Claude "can you see the user prompt ledger?". It should find a message that starts with `<user-prompt-ledger` and quotes your earlier prompts, each labelled `(verbatim)`.
+The transcript shows one line, `Prompt ledger added after compaction`, in place of the list. Then ask Claude "can you see the user prompt ledger?". It should find a message that starts with `<user-prompt-ledger` and quotes your earlier prompts, each labelled `(verbatim)`.
 
 ## Troubleshooting
 
@@ -238,7 +239,7 @@ claude plugin validate <folder>
 
 Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
 
-Run the test suite (34 tests in `tests/ledger.test.ts`):
+Run the test suite (35 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -262,7 +263,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     34 unit tests using claude-code/testing
+  ledger.test.ts     35 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

@@ -30,6 +30,7 @@ const CLOSE = `</${TAG}>`
 /** What each row's heading adds to its text, in estimated tokens. */
 const HEAD = 12
 const openOf = (id: string): string => `<${TAG} id="${id}">`
+const SHOWN = 'Prompt ledger added after compaction (the model reads it; /prompts lists it)'
 
 const entries = atom({ plugin: 'prompt-ledger', key: 'entries' } as const, [], {
   shape: 'entries-1',
@@ -651,6 +652,17 @@ export const register: Register = on => {
         { id: `${NAME}:rules`, text: RULES, scope: 'session' },
       ],
     }
+  })
+
+  // The list is for the model: the transcript shows one line in its place.
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    const id = await read($, mark).catch(() => '')
+
+    if (id === '' || !e.props.text.trimStart().startsWith(openOf(id))) {
+      return next(e)
+    }
+
+    return next({ ...e, props: { ...e.props, text: SHOWN } })
   })
 
   on('command.run', { command: 'prompts' }, async ($, e) => {
