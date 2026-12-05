@@ -422,3 +422,41 @@ test('a prompt cannot close the tags it is handed to the model in', async ($, on
 
   expect(asked[0]?.match(/<\/prompt>/g)?.length).toBe(1)
 })
+
+test('a prompt a hook beneath rewrote is recorded as it entered', async ($, on) => {
+  mock.clock(on, { now: 1_700_000_000_000 })
+  on('command.register', () => ({ value: { command: 'prompts' } }))
+  on('prompt.submit', (_, e) => ({ text: e.text.replace('sk-12345', '[redacted]') }))
+  await $.prompt.submit({ ...TYPED, text: '用這把金鑰 sk-12345 部署' })
+  await $.prompt.submit({ ...TYPED, text: '只修登入頁' })
+  const shown = (await run($, '')).text ?? ''
+
+  expect(shown).toContain('2 prompt(s) recorded')
+  expect(shown).toContain('[redacted]')
+  expect(shown).not.toContain('sk-12345')
+  expect(shown).toContain('只修登入頁')
+})
+
+test('prompts removed for space are counted in the list', async ($, on) => {
+  engine(on)
+
+  for (let index = 0; index < 502; index += 1) {
+    await $.prompt.submit({ ...TYPED, text: `第 ${index} 則` })
+  }
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('(2 older prompt(s) were removed for space and are not shown.)')
+})
+
+test('one compaction summarizes five prompts at most', async ($, on) => {
+  const { asked } = engine(on)
+
+  for (let index = 0; index < 12; index += 1) {
+    await $.prompt.submit({ ...TYPED, text: `第 ${index} 則\n${'error at line 42\n'.repeat(60)}` })
+  }
+
+  await compact($)
+
+  expect(asked.filter(one => one.startsWith('<prompt>')).length).toBe(5)
+})

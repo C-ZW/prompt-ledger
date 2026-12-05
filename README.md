@@ -22,7 +22,7 @@ Recording runs on `prompt.submit`. The timestamp is taken when the prompt is sub
 Recorded:
 
 - Prompts typed by the user via the `composer`, `bridge`, or `sdk` origins.
-- Non-empty text prompts (leading and trailing whitespace is trimmed; `<system-reminder>` blocks the system puts in front of a prompt are removed).
+- Non-empty text prompts (leading and trailing whitespace is trimmed; `<system-reminder>` blocks the system puts in front of a prompt are removed). If another hook rewrote the prompt before it entered (for example, redacted a secret), the rewritten text is recorded; text a hook only added around your prompt is left out.
 - Slash commands that have non-empty arguments, stored as `/<name> <args>` (with trimmed arguments), except `/prompts`.
 
 Not recorded:
@@ -63,7 +63,7 @@ For a normal main-session compaction:
 4. **Over 2,000 estimated tokens — summarize the longest entries:**
    - Existing cached summaries are applied first.
    - If the list is still over 2,000 estimated tokens, the mod picks entries longer than 200 estimated tokens that do not yet have a cached summary, longest first, stopping as soon as shortening them to 150 estimated tokens each would bring the total within budget.
-   - Each picked entry's text is sent to Claude's `haiku` model (low effort, `maxTokens: 600`, 20-second timeout) in batches of up to 5 in parallel. The summarization prompt instructs Haiku to write roughly 150 tokens in the language the user wrote in, quote the user's own instructions, limits, and prohibitions verbatim, and describe pasted logs, code, or documents in one sentence.
+   - Each picked entry's text is sent to Claude's `haiku` model (low effort, `maxTokens: 600`, 20-second timeout) in one batch of up to 5 in parallel; one compaction summarizes at most 5 prompts, the longest first, so it makes at most 6 extra model calls (5 summaries and one digest). The summarization prompt instructs Haiku to write roughly 150 tokens in the language the user wrote in, quote the user's own instructions, limits, and prohibitions verbatim, and describe pasted logs, code, or documents in one sentence.
    - Successful summaries are saved on those entries in transcript state so later compactions reuse them without calling Haiku again. Prompts typed while summarization is running are preserved; entries dropped or cleared during summarization are excluded from the ledger.
    - **If Haiku does not answer** (error, timeout, empty reply, or unanswered): no summary is cached, so the next compaction will try again. For the current compaction, the entry is cut to its first 300 and last 300 characters (`[cut] `), or left untouched if it is 600 characters or shorter. If every call in a batch of up to 5 fails, the mod stops calling Haiku for the rest of that compaction and applies the same fallback to the remaining picked entries.
 5. **Still over 2,000 estimated tokens — digest the middle:**
@@ -210,12 +210,12 @@ claude plugin marketplace remove prompt-ledger
 ## Known limitations
 
 - **Not strictly verbatim under all conditions:** Prompts over 8,000 characters are cut at record time; prompts over 1,200 characters can be cut to 500 + 500 characters if total stored JSON exceeds 90,000 characters; over-budget compactions summarize or cut long prompts and digest middle prompts; whitespace is trimmed and `<user-prompt-ledger` / `</user-prompt-ledger>` tags inside prompts are escaped with fullwidth `＜`.
-- **500-entry cap:** After 500 recorded prompts in one session, entry #1 is kept and the oldest entries after it are dropped.
+- **500-entry cap:** After 500 recorded prompts in one session, entry #1 is kept and the oldest entries after it are dropped. The list then says how many prompts were removed for space, and the rules tell Claude that a removed prompt may have corrected an earlier one.
 - **Single-session scope:** Entries are tied to the current transcript and do not carry over to a new session.
 - **Main session only:** Subagent compactions are skipped.
 - **Delayed effect of `/prompts drop` and `/prompts clear`:** Both modify the stored ledger for future compactions; they do not edit a ledger message already in the current conversation history, and clearing does not remove the `User prompt ledger` system prompt rules until the next compaction.
 - **Approximate token counting:** The estimator counts 1 token per CJK character and 1 per 4 non-CJK characters, so it can diverge from the model's exact tokenizer.
-- **Extra model calls when over budget:** Summarization and digesting use `haiku` on your own Claude Code account and add usage and latency (up to 20 seconds per batch of 5 summaries, plus up to 20 seconds for a digest).
+- **Extra model calls when over budget:** Summarization and digesting use `haiku` on your own Claude Code account and add usage and latency (at most 5 summaries per compaction, up to 20 seconds, plus up to 20 seconds for a digest: at most 6 calls).
 - **Advisory rules:** The injected system prompt rules instruct Claude how to weigh the ledger against the compaction summary, but cannot mechanically enforce compliance.
 - **Tested version range:** Developed and tested on Claude Code `2.1.330` to `2.1.335`.
 
@@ -235,7 +235,7 @@ claude plugin validate <folder>
 
 Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
 
-Run the test suite (24 tests in `tests/ledger.test.ts`):
+Run the test suite (27 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -259,7 +259,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     24 unit tests using claude-code/testing
+  ledger.test.ts     27 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

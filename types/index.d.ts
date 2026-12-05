@@ -7,6 +7,7 @@ declare module 'claude-code' {
       entries: Shaped<Entry[]>
       isInjected: boolean
       mark: string
+      evicted: number
     }
   }
 }
