@@ -71,9 +71,10 @@ For a normal main-session compaction:
    - If the rendered ledger still exceeds 2,000 estimated tokens and has more than 2 entries, the mod keeps as many of the newest entries as fit after reserving 350 estimated tokens for a digest and 500 for picked prompts (at least the newest entry is always kept).
    - The older entries are sent together to `haiku` (low effort, `maxTokens: 700`, 20-second timeout), with the newest ones as context, in one call. Haiku does two things: it picks up to 3 older prompts that state the work you are on now, or a limit or change of direction that still governs it (greetings, passing questions and plainly finished work are left out; an earlier goal it is unsure about is kept), and it condenses the rest into a bullet list of roughly 300 tokens in your language, preserving instructions, limits, prohibitions and scope changes.
    - The picked prompts are put back **word for word from what was stored**, not as Haiku wrote them; Haiku only says which ones. If they do not fit the 500-token room, a cached summary or a cut is used instead. The picked prompts are also the ones spared when storage limits remove old entries. In a session where your first prompt states the goal, Haiku picks it; in one that opens with a greeting, or moves on to different work, it picks the prompt that states the current work.
-   - **If Haiku does not answer, or its reply has no well-formed `KEEP:` line** (or it was already skipped after a failed batch above): the prompts it picked at the previous compaction are kept word for word (entry #1 if it never picked any), and the mod builds a local fallback from the other older entries, working backward from newest to oldest, flattening whitespace and keeping the first 40 characters of each entry within a 350-estimated-token limit, then displaying them in chronological order with a note of how many older entries were omitted.
+   - **If Haiku does not answer, or its reply has no well-formed `KEEP:` line** (or it was already skipped after a failed batch above): the prompts it picked at the previous compaction are kept word for word (entry #1 if it never picked any), and the mod builds a local fallback from the other older entries, working backward from newest to oldest, flattening whitespace and keeping the first 40 characters of each entry within a 350-estimated-token limit (of a shared row of brief prompts, as many of its newest prompts as fit, each whole), then displaying them in chronological order with a note of how many older entries were omitted.
 6. **Insert the ledger and enable rules:**
-   - Each row is labelled `(verbatim)`, `(summary, not verbatim)`, or `(cut, not the full text)`. The digest of older prompts is labelled `(digest of N other prompt(s), not verbatim)` or `(no digest: only the start of each other prompt, not the full text...)` (`other` is left out when no prompt was picked).
+   - **Brief prompts in a row share one row:** two or more consecutive brief prompts are put on one row, `[4–6] (brief, verbatim)`, with every prompt kept as typed in order and separated by ` · ` (for example `Ok · 好 · Continue`). They keep their own numbers but not their own timestamps. A prompt is brief when it is one line, does not start with `/`, has no `·` in it, is 24 characters at most, and weighs 12 at most, counting 4 for each CJK character or emoji and 1 for any other character: `ok`, `1,2,3,4`, `好`, `繼續`, `沒問題` are brief; `只修登入頁` is not. One brief prompt by itself keeps its own row. Nothing is removed: storage and the `/prompts` listing are unchanged, and the budget check (and the token total `/prompts` reports) counts a shared row as one row. A refusal such as `不要` or `stop` can sit in a shared row; the rules tell Claude that each item is a turn of its own.
+   - Each row is labelled `(verbatim)`, `(brief, verbatim)`, `(summary, not verbatim)`, or `(cut, not the full text)`. The digest of older prompts is labelled `(digest of N other prompt(s), not verbatim)` or `(no digest: only the start of each other prompt, not the full text...)` (`other` is left out when no prompt was picked).
    - Any `<user-prompt-ledger` or `</user-prompt-ledger>` text inside a prompt is escaped by replacing `<` with the fullwidth character `＜` so a pasted tag cannot close the ledger block early.
    - The ledger message is placed at index 1 of the post-compaction messages—immediately after the compaction summary and never between a tool call and its result—and the `User prompt ledger` system prompt rules are enabled for subsequent turns.
    - The transcript does not show the list: a `ui.render` hook on `UserMessage` draws it as one line, `Prompt ledger added after compaction (the model reads it; /prompts lists it)`. Only the drawing changes; the model still reads the full list.
@@ -241,7 +242,7 @@ claude plugin validate <folder>
 
 Note: on `2.1.335`, `claude plugin validate` passes (its report includes two `gating hook without .catch` notes). A `TS2554` for each `update(..., { lasts: 'transcript' })` call, as `2.1.330` reports, means the Claude Code running it does not support `lasts` (see [Requirements](#requirements)).
 
-Run the test suite (38 tests in `tests/ledger.test.ts`):
+Run the test suite (48 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -266,7 +267,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     38 unit tests using claude-code/testing
+  ledger.test.ts     48 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

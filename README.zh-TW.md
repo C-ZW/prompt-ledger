@@ -71,9 +71,10 @@
    - 若渲染後的清單仍超過 2,000 估算 token 且超過 2 筆，模組會在預留 350 估算 token 給濃縮摘要、500 給挑選的提示後，保留盡可能多的最新項目（至少保留最新 1 筆）。
    - 較舊的項目會一起送往 `haiku`（低思考強度、`maxTokens: 700`、逾時 20 秒），最新的項目作為參考，只呼叫一次。Haiku 做兩件事：挑出最多 3 則較舊的提示，內容是你目前正在做的工作，或仍然約束它的限制、轉向（打招呼、順口的問題與明顯已完成的工作不選；不確定舊目標是否仍有效時會選）；再把其餘的整理成大約 300 token、與你同語言的條列摘要，保留指示、限制、禁止事項與範圍變更。
    - 被挑中的提示會**從儲存的原文逐字放回**，不是 Haiku 寫的版本；Haiku 只負責指出是哪幾則。放不進 500 token 的空間時，改用已快取的摘要或截斷。儲存空間不足而刪除舊紀錄時，被挑中的提示也會被保留。第一則就說明目標的工作階段，Haiku 會挑第一則；以打招呼開場或中途換了工作的，會挑說明目前工作的那則。
-   - **若 Haiku 沒有回應，或回覆缺少格式正確的 `KEEP:` 行**（或已在前一步因整批失敗而停用）：上次壓縮挑中的提示仍逐字保留（從未挑選過則保留第 1 筆），其餘較舊的項目改用本地後備：從最新的往回取，將空白壓平後每筆取前 40 字元，裝滿 350 估算 token 為止，再依時間順序排列，並註明省略了多少更舊的項目。
+   - **若 Haiku 沒有回應，或回覆缺少格式正確的 `KEEP:` 行**（或已在前一步因整批失敗而停用）：上次壓縮挑中的提示仍逐字保留（從未挑選過則保留第 1 筆），其餘較舊的項目改用本地後備：從最新的往回取，將空白壓平後每筆取前 40 字元（簡短提示的合併列則從最新的往回，能放幾筆就放幾筆，每筆完整），裝滿 350 估算 token 為止，再依時間順序排列，並註明省略了多少更舊的項目。
 6. **插入清單並啟用規則：**
-   - 每筆項目會標記 `(verbatim)`、`(summary, not verbatim)` 或 `(cut, not the full text)`；較舊提示的濃縮摘要標記 `(digest of N other prompt(s), not verbatim)` 或 `(no digest: only the start of each other prompt, not the full text...)`（沒有挑選任何提示時不含 `other`）。
+   - **連續的簡短提示合併成一列：** 連續兩筆以上的簡短提示會放在同一列 `[4–6] (brief, verbatim)`，每一筆都照原文、依序保留，以 ` · ` 隔開（例如 `Ok · 好 · Continue`）。它們保有各自的編號，但不再各自顯示時間。「簡短」的定義是：單行、不以 `/` 開頭、不含 `·`、不超過 24 個字元，且權重不超過 12（中日韓字元或 emoji 每個算 4，其他字元每個算 1）：`ok`、`1,2,3,4`、`好`、`繼續`、`沒問題` 算簡短；`只修登入頁` 不算。單獨一筆簡短提示維持自己的一列。沒有任何內容被移除：儲存的紀錄和 `/prompts` 的逐筆清單都不變，預算檢查（以及 `/prompts` 顯示的 token 總數）把合併列算成一列。像 `不要` 或 `stop` 這樣的拒絕也可能在合併列裡；規則會告訴 Claude 其中每一項都是獨立的一個回合。
+   - 每一列會標記 `(verbatim)`、`(brief, verbatim)`、`(summary, not verbatim)` 或 `(cut, not the full text)`；較舊提示的濃縮摘要標記 `(digest of N other prompt(s), not verbatim)` 或 `(no digest: only the start of each other prompt, not the full text...)`（沒有挑選任何提示時不含 `other`）。
    - 任何提示內容中的 `<user-prompt-ledger` 或 `</user-prompt-ledger>` 都會把 `<` 替換成全形 `＜`，避免貼上的標籤提前關閉清單區塊。
    - 清單訊息會插在壓縮後訊息列表的索引 1（緊接在壓縮摘要之後，絕不插在工具呼叫與其結果之間），並為後續對話開啟 `User prompt ledger` 系統提示規則。
    - 對話畫面不會顯示整份清單：一個針對 `UserMessage` 的 `ui.render` hook 會把它畫成一行 `Prompt ledger added after compaction (the model reads it; /prompts lists it)`。只改畫面，模型讀到的仍是完整清單。
@@ -241,7 +242,7 @@ claude plugin validate <folder>
 
 註：在 `2.1.335` 上，`claude plugin validate` 會通過（報告中有兩則 `gating hook without .catch`）。如果每個 `update(..., { lasts: 'transcript' })` 呼叫各出現一則 `TS2554`（`2.1.330` 就是如此），代表執行它的 Claude Code 不支援 `lasts`（見[系統需求](#系統需求)）。
 
-執行測試（`tests/ledger.test.ts` 共 38 個測試）：
+執行測試（`tests/ledger.test.ts` 共 48 個測試）：
 
 ```bash
 claude plugin test <folder>
@@ -266,7 +267,7 @@ hooks/
 types/
   index.d.ts         Entry 型別與 claude-code 的 PluginState 擴充宣告
 tests/
-  ledger.test.ts     使用 claude-code/testing 撰寫的 38 個單元測試
+  ledger.test.ts     使用 claude-code/testing 撰寫的 48 個單元測試
 tsconfig.json        繼承首次載入時產生的 ./.claude-plugin/types/tsconfig.json
 .gitignore           忽略 .DS_Store、*.log 與 .claude-plugin/types/
 LICENSE              MIT 授權條款

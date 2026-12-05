@@ -674,3 +674,170 @@ for (const reply of ['I cannot help with that.', 'KEEP: the first two\n- 其餘'
     expect(ledger).toContain(' (verbatim)\n第 1 則：')
   })
 }
+
+const LONGER = '這是一句普通長度的指示，用來把清單撐過上限'
+const type = async ($: Engine, texts: readonly string[]) => {
+  for (const text of texts) {
+    await $.prompt.submit({ ...TYPED, text })
+  }
+}
+
+test('brief prompts in a row share one row, every word kept; /prompts lists each', async ($, on) => {
+  const { asked } = engine(on)
+  await type($, ['只修登入頁的 bug，不要動其他檔案', 'ok', '好', '1,2,3,4', 'Continue', '再把測試補上，其他不要動'])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('[2–5] (brief, verbatim)\nok · 好 · 1,2,3,4 · Continue')
+  expect(ledger).toContain('[1] ')
+  expect(ledger).toContain(' (verbatim)\n再把測試補上，其他不要動')
+  expect(ledger).toContain('[6] ')
+  expect(ledger).not.toContain(' (verbatim)\nok')
+  expect(ledger).not.toContain('removed for space')
+  expect(asked.length).toBe(0)
+
+  const listed = (await run($, '')).text ?? ''
+
+  expect(listed).toContain('6 prompt(s) recorded')
+  expect(listed).toContain('2. ')
+  expect(listed).toContain('\n   ok')
+  expect(listed).toContain('\n   Continue')
+  // The rules say what a shared row is.
+  expect((await $.prompt.compose(COMPOSE)).sections[0]?.text).toContain('"[a–b] (brief, verbatim)"')
+})
+
+test('one brief prompt by itself keeps its own row and time', async ($, on) => {
+  engine(on)
+  await type($, ['只修登入頁的 bug，不要動其他檔案', '好', '再把測試補上，其他不要動'])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('[2] 2023-')
+  expect(ledger).toContain(' (verbatim)\n好')
+  expect(ledger).not.toContain('(brief')
+})
+
+test('what counts as brief: a word or two, not a short instruction', async ($, on) => {
+  engine(on)
+  const brief = ['ok', '1,2,3,4', '好', '繼續', '沒問題', '👍🏻', '第 1 個', 'sounds good']
+  const not = ['只修登入頁', '不要加測試', '只修 build', 'a\nb', '/fix 42', 'thirteen char', 'a · b', `a${'\u0301'.repeat(30)}`]
+  // Each one that is not brief stands between two that are: taken for brief,
+  // it would join them in a shared row.
+  await type($, [...brief, '這一則把兩段隔開，本身不是簡短回覆', ...not.flatMap(text => ['yes', text]), 'yes'])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain(`[1–${brief.length}] (brief, verbatim)\n${brief.join(' · ')}`)
+  expect(ledger.match(/\(brief, verbatim\)/g)?.length).toBe(1)
+  expect(ledger.match(/ \(verbatim\)\nyes/g)?.length).toBe(not.length + 1)
+
+  for (const text of not) {
+    expect(ledger).toContain(` (verbatim)\n${text}`)
+  }
+})
+
+test('a refusal inside a shared row is still there, in its place', async ($, on) => {
+  engine(on)
+  await type($, ['順便重構 utils 和 auth 這兩個模組', 'ok', '不要', '繼續'])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('[2–4] (brief, verbatim)\nok · 不要 · 繼續')
+})
+
+test('a long run of brief prompts does not push the list over budget', async ($, on) => {
+  const { asked } = engine(on)
+  await many($, 40)
+  await type($, Array.from({ length: 60 }, (_, n) => (n % 2 === 0 ? 'ok' : '好')))
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+  const total = Number(/about (\d+) tokens/.exec((await run($, '')).text ?? '')?.[1])
+
+  // Sixty rows of their own would be about 780 tokens: over. One row is not.
+  expect(asked.length).toBe(0)
+  expect(ledger).toContain('[41–100] (brief, verbatim)\nok · 好 · ok')
+  expect(ledger).toContain(' (verbatim)\n第 1 則：')
+  expect(total).toBeLessThan(2000)
+})
+
+test('over budget, shared rows keep the prompts\' own numbers for the model to pick by', async ($, on) => {
+  const { asked } = engine(on, 'KEEP: 62\n- 其餘的指示')
+  await many($, 60)
+  await type($, ['ok', '不要', '繼續'])
+  await many($, 60)
+  await type($, ['好', 'yes', `最後一則：${LONGER}`])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('[61–63] ok · 不要 · 繼續')
+  expect(asked[0]).toContain('[64] 第 1 則：')
+  // The one picked out of the shared row comes back as a row of its own.
+  expect(ledger).toContain('[62] 2023-')
+  expect(ledger).toContain(' (verbatim)\n不要')
+  expect(ledger).toContain('[124–125] (brief, verbatim)\n好 · yes')
+  expect(ledger).toContain(' (verbatim)\n最後一則：')
+  expect(ledger).toContain('other prompt(s), not verbatim)\n- 其餘的指示')
+})
+
+test('dropped while the list is built, a shared row of two is a row of one again', async ($, on) => {
+  silent(on, () => run($, 'drop 121'))
+  await many($, 120)
+  await type($, ['ok', '好', `最後一則：${LONGER}`])
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('[121] 2023-')
+  expect(ledger).toContain(' (verbatim)\n好')
+  expect(ledger).not.toContain('(brief')
+  expect(ledger).not.toContain('\nok')
+})
+
+test('with no digest, a shared row among the older prompts stays one line', async ($, on) => {
+  silent(on)
+  await many($, 60)
+  await type($, Array.from({ length: 30 }, () => 'ok'))
+  await many($, 34)
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(ledger).toContain('(no digest: only the start of each other prompt')
+  expect(ledger).toContain('\n[61–90] ok · ok · ok')
+  expect(ledger).not.toContain('\n[61] ok')
+  // The line before the shared row is still told.
+  expect(ledger).toContain('\n[60] 第 60 則：')
+})
+
+test('with no digest, a shared row too long to tell keeps its newest prompts, and says how many are left out', async ($, on) => {
+  silent(on)
+  await many($, 60)
+  await type($, [...Array.from({ length: 300 }, () => '沒問題'), '不要', '繼續'])
+  await many($, 34)
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+  const row = /\n\[(\d+)–362\] ([^\n]*)/.exec(ledger)
+  const lost = Number(/; (\d+) older ones left out/.exec(ledger)?.[1])
+
+  // The refusal near the end of the row is told, whole.
+  expect(row?.[2]?.endsWith('沒問題 · 不要 · 繼續')).toBe(true)
+  // What is told and what is left out add up to the older prompts.
+  const first = Number(row?.[1])
+  const older = Number(/\[1–(\d+)\] \(no digest/.exec(ledger)?.[1])
+  const told = (ledger.match(/\n\[\d+\] 第 /g)?.length ?? 0) + (362 - first + 1)
+
+  expect(first).toBeGreaterThan(61)
+  expect(told + lost).toBe(older - 1)
+})
+
+test('a list that is one long shared row and a few prompts still gets a digest', async ($, on) => {
+  const { asked } = engine(on, 'KEEP: none\n- 其餘的指示')
+  await type($, Array.from({ length: 300 }, () => '沒問題'))
+  await many($, 28)
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(asked.length).toBe(1)
+  expect(asked[0]).toContain('[1–300] 沒問題 · 沒問題')
+  expect(ledger).toContain('[1–300] (digest of 300 prompt(s), not verbatim)\n- 其餘的指示')
+  expect(ledger).not.toContain('(brief')
+})
