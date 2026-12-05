@@ -1,0 +1,11 @@
+{
+  "name": "prompt-ledger",
+  "owner": { "name": "C-ZW" },
+  "plugins": [
+    {
+      "name": "prompt-ledger",
+      "source": "./",
+      "description": "Records every prompt you type and puts them back after each compaction, so the goal does not drift"
+    }
+  ]
+}

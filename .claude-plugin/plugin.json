@@ -1,0 +1,11 @@
+{
+  "name": "prompt-ledger",
+  "version": "0.1.0",
+  "description": "Records every prompt you type and puts them back after each compaction, so the goal does not drift",
+  "author": { "name": "C-ZW" },
+  "license": "MIT",
+  "repository": "https://github.com/C-ZW/prompt-ledger",
+  "homepage": "https://github.com/C-ZW/prompt-ledger",
+  "keywords": ["compaction", "context", "prompts", "mod"],
+  "types": "./types/index.d.ts"
+}
