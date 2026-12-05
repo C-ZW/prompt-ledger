@@ -97,7 +97,7 @@ The mod registers one slash command on `session.start`. Its output is display-on
   - Only when a compaction exceeds 2,000 estimated tokens does the mod make extra model calls: it sends the selected long prompts (and, if still over budget, the middle prompts) to Claude's `haiku` model via `$.model.complete` using your own Claude Code account.
   - When all recorded prompts fit within 2,000 estimated tokens, no extra model calls are made.
   - The mod itself sends nothing anywhere else. Where model requests go is decided by how your Claude Code is set up.
-- **Secrets:** A key or password typed or pasted into a prompt is recorded like any other text and is sent again with the list after every compaction. Remove such an entry with `/prompts drop <number>`.
+- **Secrets:** A key or password typed or pasted into a prompt is recorded like any other text and is sent again with the list after every compaction. `/prompts drop <number>` takes it off the list, so it is not put back again; it does not remove it from the conversation itself or from a list or summary already there.
 
 ## Requirements
 
@@ -107,7 +107,7 @@ The mod registers one slash command on `session.start`. Its output is display-on
 claude --version
 ```
 
-- Access to the `haiku` model on the account Claude Code runs under. It is used only when the list is over budget; without it the mod still works and falls back to cutting long prompts.
+- Optional: access to the `haiku` model on the account Claude Code runs under. It is used only when the list is over budget; without it the mod still works and falls back to cutting long prompts.
 
 ## Installation
 
@@ -235,7 +235,7 @@ claude plugin validate <folder>
 
 Note: `claude plugin validate` passes with warnings, among them one `TS2554` for each `update(..., { lasts: 'transcript' })` call; the engine accepts that argument and loading is not affected.
 
-Run the test suite (22 tests in `tests/ledger.test.ts`):
+Run the test suite (24 tests in `tests/ledger.test.ts`):
 
 ```bash
 claude plugin test <folder>
@@ -259,7 +259,7 @@ hooks/
 types/
   index.d.ts         Entry type and claude-code PluginState augmentation
 tests/
-  ledger.test.ts     22 unit tests using claude-code/testing
+  ledger.test.ts     24 unit tests using claude-code/testing
 tsconfig.json        Extends ./.claude-plugin/types/tsconfig.json (generated on first load)
 .gitignore           Ignores .DS_Store, *.log, and .claude-plugin/types/
 LICENSE              MIT License

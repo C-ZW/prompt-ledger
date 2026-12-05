@@ -77,10 +77,14 @@ const stamp = (at: number): string => {
 }
 
 const CUT = '[cut] '
-const cut = (text: string, side = 300): string =>
-  text.length <= side * 2
-    ? text
+const cut = (whole: string, side = 300): string => {
+  // One cut before is cut again without a second mark.
+  const text = whole.startsWith(CUT) ? whole.slice(CUT.length) : whole
+
+  return text.length <= side * 2
+    ? whole
     : `${CUT}${text.slice(0, side)}\n… (${text.length - side * 2} characters left out) …\n${text.slice(-side)}`
+}
 
 /**
  * Holds the list to what one kept value may take, as it is stored (JSON): the
@@ -102,6 +106,14 @@ const bounded = (list: readonly Entry[]): Entry[] => {
 
     if (entry !== undefined && entry.text.length > 1200) {
       kept[longest] = { at: entry.at, text: cut(entry.text, 500), id: entry.id }
+    } else if (kept.some(one => one.summary !== undefined)) {
+      // A summary can be written again; a prompt cannot.
+      const at = kept.findIndex(one => one.summary !== undefined)
+      const one = kept[at]
+
+      if (one !== undefined) {
+        kept[at] = { at: one.at, text: one.text, id: one.id }
+      }
     } else if (kept.length > 1) {
       kept.splice(1, 1)
     } else {
@@ -123,6 +135,8 @@ const isLedger = (message: SessionMessage, id: string): boolean =>
 const REMINDERS = /^(?:\s*<system-reminder>[\s\S]*?<\/system-reminder>)+/
 const TAGGED = new RegExp(`<(/?)\\s*(?=${TAG})`, 'gi')
 const quoted = (text: string): string => text.replace(TAGGED, '＜$1')
+/** Nor can it close the tags it is handed to the model in. */
+const material = (text: string): string => text.replace(/<(\/?)\s*(?=prompts?\s*>)/gi, '＜$1')
 
 /** The compaction's result with the list put in after the summary. */
 const listed = async (
@@ -206,21 +220,25 @@ const listed = async (
 
           // Dropped meanwhile: nothing of it goes to the model.
           if (entry === undefined || !still.has(keyOf(entry))) {
-            return true
+            return undefined
           }
 
-          const summary = isAnswering ? await ask(SUMMARIZE, `<prompt>\n${entry.text}\n</prompt>`, 600) : undefined
+          const reply = isAnswering ? await ask(SUMMARIZE, `<prompt>\n${material(entry.text)}\n</prompt>`, 600) : undefined
+          const summary =
+            reply !== undefined && estimate(reply) < estimate(entry.text) ? reply : undefined
           bodies[index] = summary ?? cut(entry.text)
 
           if (summary !== undefined) {
             written.set(keyOf(entry), summary)
           }
 
-          return summary !== undefined
+          return reply !== undefined
         }),
       )
 
-      if (!answers.some(Boolean)) {
+      const asked = answers.filter(one => one !== undefined)
+
+      if (asked.length > 0 && !asked.some(Boolean)) {
         isAnswering = false
       }
     }
@@ -295,7 +313,7 @@ const listed = async (
 
     from = Math.min(from, rows.length - 1)
 
-    if (from <= 1) {
+    if (from <= 2) {
       return rows.join('\n\n')
     }
 
@@ -303,7 +321,7 @@ const listed = async (
       .slice(1, from)
       .map((item, index) => `[${index + 2}] ${item.body}`)
       .join('\n\n')
-    const digest = canAsk ? await ask(DIGEST, `<prompts>\n${middle}\n</prompts>`, 600) : undefined
+    const digest = canAsk ? await ask(DIGEST, `<prompts>\n${material(middle)}\n</prompts>`, 600) : undefined
     let between = `[2–${from}] (digest of ${from - 1} prompts, not verbatim)\n${quoted(digest ?? '')}`
 
     // No digest: the start of each, the newest first, as many as fit.
@@ -458,7 +476,7 @@ export const register: Register = on => {
     const list = await read($, entries)
     const [verb, ...rest] = e.args.trim().split(/[\s,]+/).filter(Boolean)
 
-    if (verb === 'clear' && rest.length === 0) {
+    if (e.args.trim() === 'clear') {
       await update($, entries, () => [], { lasts: 'transcript' })
 
       return { text: `Cleared ${list.length} recorded prompt(s).`, isTextDisplayOnly: true }

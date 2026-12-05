@@ -97,7 +97,7 @@
   - 只有在壓縮時紀錄超過 2,000 估算 token，模組才會額外透過你自己的 Claude Code 帳號呼叫 `$.model.complete`（`haiku` 模型），送出被挑中需要摘要的長提示（若仍超標，再送出中段提示）。
   - 若所有紀錄都在 2,000 估算 token 以內，壓縮時不會發出任何額外的模型請求。
   - 模組本身不會把資料送到其他地方。模型請求送往哪裡，取決於你的 Claude Code 設定。
-- **機密資訊：** 在提示中輸入或貼上的金鑰、密碼會和其他文字一樣被記錄，並在每次壓縮後隨清單再次送出。請用 `/prompts drop <編號>` 移除該筆。
+- **機密資訊：** 在提示中輸入或貼上的金鑰、密碼會和其他文字一樣被記錄，並在每次壓縮後隨清單再次送出。`/prompts drop <編號>` 會把該筆從清單移除，之後不再放回；但不會移除對話本身、或已經在對話中的清單與摘要裡的那段文字。
 
 ## 系統需求
 
@@ -107,7 +107,7 @@
 claude --version
 ```
 
-- 執行 Claude Code 的帳號要能使用 `haiku` 模型。只有清單超過預算時才會用到；不能用時模組仍可運作，改以截斷長提示作為後備。
+- 非必要：執行 Claude Code 的帳號能使用 `haiku` 模型。只有清單超過預算時才會用到；不能用時模組仍可運作，改以截斷長提示作為後備。
 
 ## 安裝方式
 
@@ -235,7 +235,7 @@ claude plugin validate <folder>
 
 註：`claude plugin validate` 會通過但有警告，其中每個 `update(..., { lasts: 'transcript' })` 呼叫各一則 `TS2554`；引擎接受該參數，不影響載入。
 
-執行測試（`tests/ledger.test.ts` 共 22 個測試）：
+執行測試（`tests/ledger.test.ts` 共 24 個測試）：
 
 ```bash
 claude plugin test <folder>
@@ -259,7 +259,7 @@ hooks/
 types/
   index.d.ts         Entry 型別與 claude-code 的 PluginState 擴充宣告
 tests/
-  ledger.test.ts     使用 claude-code/testing 撰寫的 22 個單元測試
+  ledger.test.ts     使用 claude-code/testing 撰寫的 24 個單元測試
 tsconfig.json        繼承首次載入時產生的 ./.claude-plugin/types/tsconfig.json
 .gitignore           忽略 .DS_Store、*.log 與 .claude-plugin/types/
 LICENSE              MIT 授權條款

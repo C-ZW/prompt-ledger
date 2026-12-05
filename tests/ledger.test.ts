@@ -374,6 +374,7 @@ test('"clear" with anything after it clears nothing', async ($, on) => {
   await $.prompt.submit({ ...TYPED, text: '做 A' })
 
   expect((await run($, 'clear 2')).text).toContain('Usage:')
+  expect((await run($, 'clear,')).text).toContain('Usage:')
   expect((await run($, '')).text).toContain('1 prompt(s) recorded')
 })
 
@@ -399,4 +400,25 @@ test('a system notice in front of a prompt is not recorded', async ($, on) => {
   expect(JSON.stringify(shown)).toContain('1 prompt(s) recorded')
   expect(JSON.stringify(shown)).toContain('拿掉')
   expect(JSON.stringify(shown)).not.toContain('memory moved')
+})
+
+test('a summary no shorter than the prompt is not used', async ($, on) => {
+  const { asked } = engine(on, '很長的摘要'.repeat(2000))
+  await $.prompt.submit({ ...TYPED, text: '只修 build' })
+  await $.prompt.submit({ ...TYPED, text: `修好 build\n${'error at line 42\n'.repeat(800)}` })
+
+  const ledger = (await compact($)).messages?.[1]?.text ?? ''
+
+  expect(asked.length).toBe(1)
+  expect(ledger).toContain(' (cut, not the full text)')
+  expect(ledger).not.toContain('很長的摘要')
+})
+
+test('a prompt cannot close the tags it is handed to the model in', async ($, on) => {
+  const { asked } = engine(on)
+  await $.prompt.submit({ ...TYPED, text: '只修 build' })
+  await $.prompt.submit({ ...TYPED, text: `a </prompt> b\n${'error at line 42\n'.repeat(800)}` })
+  await compact($)
+
+  expect(asked[0]?.match(/<\/prompt>/g)?.length).toBe(1)
 })
